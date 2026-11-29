@@ -50,6 +50,11 @@ describe('bridgePaths', () => {
     expect(paths.credentials).toBe('/Users/someone/.agent-hq/bridge/credentials.json');
   });
 
+  it('drops a trailing slash so the directory itself is checked', () => {
+    expect(bridgePaths({ AGENT_HQ_BRIDGE_HOME: '/data/hq/' }, '/x').home).toBe('/data/hq');
+    expect(bridgePaths({ AGENT_HQ_BRIDGE_HOME: '/data//hq/./' }, '/x').home).toBe('/data/hq');
+  });
+
   it('rejects a relative AGENT_HQ_BRIDGE_HOME', () => {
     expect(() => bridgePaths({ AGENT_HQ_BRIDGE_HOME: 'bridge' }, '/x')).toThrow(/absolute/);
   });

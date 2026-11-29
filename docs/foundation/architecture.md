@@ -352,3 +352,4 @@ agent-hq/
 
 ### N8. Local Bridge 구조 (Accepted 2026-11-27, HQ-201)
 [ADR-0007](../decisions/ADR-0007-local-bridge.md): `Claude Code ─동기 command hook→ <BRIDGE_HOME>/spool (0700) → agent-hq-bridge run(매핑·세션 순번·JSONL outbox) ─HTTP(localhost)→ API`. Bridge는 outbound만 쓰고 포트를 열지 않는다.
+- 구현 기준(HQ-204): `run`은 Bridge 홈당 하나(`run.lock`). Event 단위 격리는 `events.N`을 가리키는 400·403·409만 한다. 413·issues 없는 400·409는 나눠 보낸다. 그 밖의 4xx와 HQ 형식이 아닌 200은 보존하고 재시도한다.

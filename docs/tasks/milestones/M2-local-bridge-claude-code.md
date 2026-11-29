@@ -132,7 +132,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - PR #16 CodeRabbit 1차: CHANGES_REQUESTED (Major 3, Minor 8) → 반영(단위 34, `pnpm verify` 231, `pnpm test:integration` 72): 중복 PreToolUse는 진행 신호가 아님, 거부된 SessionEnd는 `endedAt`을 남기지 않음·SessionStart가 `endedAt`을 지움, 권한 요청 후보에 이미 표시된 호출 포함, 재전달 batch는 첫 마감 유지, 모르는 hook은 세션을 만들지 않음, own property 조회·`__proto__` ID 거부, 통합 테스트 teardown이 시작 실패에도 DB 연결 해제, N3에 중복 판정·정리 범위 명시
 
 ### HQ-203 — Local Bridge: Pairing·자격 증명·heartbeat·Capability 보고
-- Status: In Review (2026-11-27) · Risk: 3 (자격 증명, 신규 앱) · Role: Worker → Reviewer(보안)
+- Status: Done (2026-11-27, PR #17) · Risk: 3 (자격 증명, 신규 앱) · Role: Worker → Reviewer(보안)
 - Objective: Bridge가 등록 코드로 HQ에 연결해 토큰을 안전하게 보관하고, heartbeat와 Capability를 보고하며, 폐기·만료를 올바르게 처리한다.
 - Background: security §4.3·§4.6(Local Bridge pairing, Token expiration/revocation), HQ-103, ADR-0007 5·6
 - Scope: `apps/bridge` 골격(ADR-0007 구조), pairing 명령, 토큰 저장(소유자 전용), heartbeat 루프, Capability 보고(전달 경로는 HQ-208 계약), 폐기·만료 시 전송 중단과 상태 출력, 종료 처리
@@ -150,14 +150,14 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - 범위 변경: **Capability 보고는 HQ-209로 옮긴다.** 전달 계약(HQ-208)이 아직 없고, 등록 요청 스키마가 strict라 미정 필드를 보낼 수 없다. `apps/api/package.json`(devDependency `@agent-hq/bridge`), `vitest.shared.ts`·`vitest.config.ts`·`tsconfig.test.json`(테스트 경로), `apps/api/test/bridge.int.test.ts`(G4 — Bridge를 실제 API에 HTTP로 연결)
 - Execution Log:
   #### Run 2026-11-27-6
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result: `apps/bridge` — `home.ts`(경로 보안 검사: Bridge 소유 경로 엄격, 상위는 소유자 euid/root·group/other 쓰기 금지·sticky 예외, 생성 전후 재검사), `credentials.ts`(0600 `O_EXCL` tmp + rename, 읽을 때 소유자·권한 검사), `api.ts`(등록·heartbeat, 응답 분류: 401·403·429/503·5xx·기타, 본문을 메시지에 넣지 않음, `--api` URL 검사), `heartbeat.ts`(15 s, full jitter 백오프, `Retry-After`, 401·404 → 정지, 403 → 느린 재시도), `cli.ts`(`pair`는 코드를 stdin으로, `--replace` 없이는 덮어쓰지 않음, `run`, `status`). 새 외부 의존성 없음(`@agent-hq/contracts`만)
   - verification: Docker를 켠 뒤 `pnpm test:integration`(75, Bridge 3 포함) 통과
   - 로컬 리뷰(보안 포함): Request Changes (Major 2, Minor 9, Nit 5) → 반영: 경로 중간 symlink를 바꿔치기해 상위 검사를 우회하던 문제 → `resolvePaths`로 실제 경로를 확정해 그 뒤 모든 작업에 사용, `pair` 입력을 EOF 대신 한 줄(Enter)로·TTY면 stderr 프롬프트, http는 loopback만(원격은 https), `Retry-After: 0` 하한 1 s, heartbeat 송신 예외에도 루프 유지, stop→start 때 이전 beat 무시(generation), Ctrl-C는 `run`에서만 정상 종료 처리·진행 중 fetch 취소, 상태가 바뀔 때만 출력, 자격 증명 tmp 정리·rename 실패 시 삭제, `credentials.json`은 `O_NOFOLLOW`+`fstat`, 만료 토큰 통합 테스트, 인자 오류에 입력값을 출력하지 않음, `run`도 디렉터리 생성(ADR §2), `--help` 종료 코드 0, `--replace` 안내 문구
   - verification(수정 후): 단위 29개(`apps/bridge`), `pnpm verify`(단위 260), `pnpm test:integration`(77, Bridge 5: 1회 등록·재사용/만료 코드 거부, heartbeat → connected·침묵 → disconnected·unknown, 정상 상태는 한 번만 출력, 만료 → 정지, 폐기 → 정지·재등록 안내)
 
 ### HQ-204 — Local Bridge: Outbox·전송·재연결
-- Status: Backlog · Risk: 3 (Event 유실·중복 경로) · Role: Worker → Reviewer
+- Status: In Review (2026-11-29) · Risk: 3 (Event 유실·중복 경로) · Role: Worker → Reviewer
 - Objective: outbox에 들어간 Event를 Bridge·API 재시작에도 잃지 않고, 한 번씩(멱등) 보낸다.
 - Background: architecture §5 재연결, RES-002 §5.3, ADR-0007 4·6·7
 - Scope: 영속 outbox, 세션별 `sequence`, 배치 전송, 지수 백오프 + jitter, `Retry-After`, 전송 완료 표시와 정리
@@ -166,11 +166,51 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Dependencies: HQ-203
 - Files Expected to Change: `apps/bridge/**`
 - Acceptance Criteria:
-  - [ ] API를 멈췄다 다시 띄워도 outbox의 Event가 누락 없이 저장되고 중복은 0건이다(통합 테스트)
-  - [ ] Bridge를 강제 종료 후 재시작해도 보내지 않은 Event가 이어서 전송된다
-  - [ ] `503`·`429`에서 `Retry-After`를 지키고 백오프에 jitter가 있다
-  - [ ] outbox 일부를 일부러 버리면 HQ에 Gap(`event.gap.detected`)이 기록된다
+  - [x] API를 멈췄다 다시 띄워도 outbox의 Event가 누락 없이 저장되고 중복은 0건이다(통합 테스트)
+  - [x] Bridge를 강제 종료 후 재시작해도 보내지 않은 Event가 이어서 전송된다
+  - [x] `503`·`429`에서 `Retry-After`를 지키고 백오프에 jitter가 있다
+  - [x] outbox 일부를 일부러 버리면 HQ에 Gap(`event.gap.detected`)이 기록된다
 - Verification: 위험도 3 기준 + G4
+- 범위 변경:
+  - `packages/adapter-claude-code`에 `mapQuarantined` 추가. 격리 Gap의 순번은 adapter 상태가 매기기 때문이다.
+  - spool 형식과 쓰기 함수(`writeSpoolEntry`)를 이 Task에서 정한다(HQ-206 hook 명령이 그대로 쓰는 "outbox 쓰기 인터페이스").
+  - PR #17 CodeRabbit Minor 6건을 반영: 리다이렉트 금지, `Retry-After`를 백오프 상한으로 자르지 않음(1 h 상한), 홈 경로 끝 `/` 정규화, 자격 증명 tmp는 10분 지난 것만 정리, 통합 테스트 임계값 고정, current-status 정리.
+  - 변경 파일: `apps/api/test/bridge-outbox.int.test.ts`, `vitest.shared.ts`(allowlist 하위 경로 별칭).
+- Execution Log:
+  #### Run 2026-11-29-1
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - `spool.ts`: allowlist 뒤 `O_EXCL` tmp + rename, 항목 4 KiB·개수 10,000 근사 상한, 초과·실패 시 `dropped.log`(세션 키 해시, `O_APPEND`, 1 MiB), 읽기는 `O_NOFOLLOW`+`fstat`+크기 검사
+    - `outbox.ts`: JSONL 세그먼트(1 MiB, 첫 줄 checkpoint). 줄마다 spoolId·Event·상태. 잘린 마지막 줄은 잘라냄. cursor 파일. 최신 세그먼트는 보존
+    - `processor.ts`: 직렬 처리. 마지막 spool 줄의 항목이 남아 있으면 삭제만. 타이머(`not_executed`)·dropped·격리 줄. `pruneSessions`
+    - `sender.ts`: 배치(500건/256 KiB). 200이면 cursor 전진. 401이면 정지. 429/503이면 `Retry-After`. 5xx·네트워크 오류는 jitter 백오프. 403(issues 없음)은 설정 오류로 보존·느린 재시도. 400·403·409의 `events.N`은 해당 Event만 격리. 413·issues 없는 400은 반으로 나눔. 성공 후 크기는 2배씩 회복
+    - `runtime.ts`: 처리와 전송을 한 루프에서 번갈아 실행. `quarantine.log`(개수·코드·Type만, 30일). `status`에 대기·격리 개수
+  - verification: Bridge 단위 42개, adapter 단위(`mapQuarantined` 포함), `pnpm verify`(단위 275), `pnpm test:integration`(79). `apps/api/test/bridge-outbox.int.test.ts` 2개:
+    - 실제 API를 같은 포트로 재시작하고 Bridge도 재시작 → 순번 0~4가 누락·중복 없이 저장, 멱등 키 유일
+    - outbox 가운데 줄을 지움 → HQ Gap 감지가 1~1 구간을 기록
+  - 로컬 리뷰(보안 포함): Request Changes (Major 4, Minor 10, Nit 5) → 반영:
+    - M1 전송 루프가 예외로 끝나도 heartbeat가 남던 문제: 회차마다 예외를 잡고 5 s 쉰 뒤 재시도. 파이프라인이 어떻게 끝나든 heartbeat도 멈춤
+    - M2 `status`가 outbox를 잘라낼 수 있던 문제: 읽기 전용 열기
+    - M3 `run` 동시 실행: `run.lock`(`O_EXCL` + pid, 죽은 프로세스의 lock은 인수)
+    - M4 Event와 무관한 4xx(404·405·415 등)가 outbox를 격리로 비우던 문제: 보존 + 느린 재시도. 나눠 보내기는 413·issues 없는 400·409만
+    - Minor:
+      - 격리는 기록 먼저, cursor 전진은 나중
+      - 배치 밖 index는 나눠 보내기로 처리
+      - 200 응답은 `ingestResponseSchema`·건수로 확인(다른 서버의 200을 전달로 보지 않음)
+      - 서버 오류 코드는 `[A-Z_]`만 기록
+      - 전송 대기 중에도 spool 처리
+      - 손상된 가운데 줄은 그 줄만 건너뜀(위치는 실제 줄 번호), 줄바꿈만 빠진 마지막 줄은 보완
+      - 알 수 없는 세션의 유실 개수를 상태에 영속하고 `status`에 표시
+      - `dropped.log`·세그먼트 읽기에 소유자·0600 검사
+      - cursor 필드 검증
+    - 테스트 추가: 429, 404·다른 서버의 200 보존, 범위 밖 index, 제어 문자 코드, 읽기 전용·가운데 손상, run lock, cursor 유실 뒤 재전송 시 중복 0, 실제 409 격리 → Source Gap
+- 결정(ADR-0007 §5에 없던 세부, 구현 기준):
+  - 4xx 중 Event 단위로 격리하는 것은 `events.N`을 가리키는 400·403·409뿐이다. 나눠 보내는 것은 413·issues 없는 400·409다. 그 밖의 4xx와 HQ 형식이 아닌 200은 주소·서버 문제로 보고 보존하며 재시도한다.
+  - `run`은 Bridge 홈당 하나만 실행한다(`run.lock`).
+- ADR §5 확인 결과(실제 API, 409로 첫 Event 격리): Source Gap(`bridge_quarantined`, 0~0)이 기록되고, HQ의 Gap 감지는 같은 구멍을 따로 기록하지 않았다(첫 Event의 유실은 HQ가 감지하지 못함 → Source Gap만이 표시 수단). 가운데 순번이 격리되면 둘 다 기록될 수 있다(미측정).
+- ADR §7과의 차이: dropped 기록은 spool 항목 사이에 시간순으로 끼워 넣지 않고 spool 처리 뒤에 처리한다. `occurredAt`은 유실 시각이라 Projector의 상태 계산은 같고, 순번 위치만 다르다.
+- 강제 종료 검증 범위: 프로세스를 실제로 SIGKILL하지는 않았다. kill이 남기는 디스크 상태(잘린 줄, 지우지 못한 spool 항목, 저장하지 못한 cursor)를 만들어 재시작하는 단위 테스트로 확인했다. 실제 강제 종료는 HQ-211에서 확인한다.
+- verification(수정 후): Bridge 단위 48개, `pnpm verify`(단위 281), `pnpm test:integration`(80, Bridge outbox 3·pairing 5)
 
 ### HQ-205 — ADR-0007 결정의 HQ 쪽 반영 (끊김 해제·세션 생존)
 - Status: Backlog · Risk: 3 (Projection 규칙) · Role: Worker → Reviewer

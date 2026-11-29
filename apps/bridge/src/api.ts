@@ -72,6 +72,8 @@ async function call<T>(
   try {
     response = await doFetch(url, {
       ...init,
+      // A redirect could carry the token or code to another address: never follow one.
+      redirect: 'error',
       signal: cancel === undefined ? timeout : AbortSignal.any([cancel, timeout]),
     });
   } catch (error) {

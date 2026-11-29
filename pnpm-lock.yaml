@@ -93,9 +93,15 @@ importers:
 
   apps/bridge:
     dependencies:
+      '@agent-hq/adapter-claude-code':
+        specifier: workspace:*
+        version: link:../../packages/adapter-claude-code
       '@agent-hq/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@agent-hq/events':
+        specifier: workspace:*
+        version: link:../../packages/events
 
   apps/web:
     dependencies:

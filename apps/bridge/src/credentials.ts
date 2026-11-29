@@ -4,6 +4,7 @@ import {
   constants,
   fstatSync,
   fsyncSync,
+  lstatSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -83,10 +84,22 @@ export function readCredentials(paths: BridgePaths, euid: number): Credentials |
 
 const TMP_PATTERN = /^credentials\.json\.\d+\.[0-9a-f]+\.tmp$/;
 
-/** Removes temporary credential files left by an interrupted write (they hold a token). */
-export function removeStaleCredentialTmp(paths: BridgePaths): void {
+/** A write finishes in milliseconds; anything older was left by an interrupted one. */
+const STALE_TMP_MS = 10 * 60_000;
+
+/**
+ * Removes temporary credential files left by an interrupted write (they hold a token).
+ * Recent ones are kept: another `pair` may be writing one right now.
+ */
+export function removeStaleCredentialTmp(paths: BridgePaths, now: Date = new Date()): void {
   for (const name of readdirSync(paths.home)) {
-    if (TMP_PATTERN.test(name)) rmSync(join(paths.home, name), { force: true });
+    if (!TMP_PATTERN.test(name)) continue;
+    const path = join(paths.home, name);
+    try {
+      if (now.getTime() - lstatSync(path).mtimeMs > STALE_TMP_MS) rmSync(path, { force: true });
+    } catch {
+      // Gone already (the other writer renamed it).
+    }
   }
 }
 
