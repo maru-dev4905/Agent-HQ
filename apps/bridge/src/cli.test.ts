@@ -6,6 +6,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -296,8 +297,14 @@ describe('cli details (review)', () => {
     const paths = bridgePaths({ AGENT_HQ_BRIDGE_HOME: join(root, 'home') }, root);
     const leftover = join(paths.home, 'credentials.json.123.abcdef.tmp');
     writeFileSync(leftover, TOKEN, { mode: 0o600 });
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    utimesSync(leftover, hourAgo, hourAgo);
+    // A fresh one may belong to another `pair` writing right now: kept.
+    const fresh = join(paths.home, 'credentials.json.456.abcdef.tmp');
+    writeFileSync(fresh, TOKEN, { mode: 0o600 });
     await runCli(['pair', '--replace'], io(registered));
     expect(existsSync(leftover)).toBe(false);
+    expect(existsSync(fresh)).toBe(true);
   });
 
   it('refuses credentials.json replaced by a symlink', async () => {

@@ -16,6 +16,8 @@
     "bridge": "node dist/bin.js"
   },
   "dependencies": {
-    "@agent-hq/contracts": "workspace:*"
+    "@agent-hq/adapter-claude-code": "workspace:*",
+    "@agent-hq/contracts": "workspace:*",
+    "@agent-hq/events": "workspace:*"
   }
 }
