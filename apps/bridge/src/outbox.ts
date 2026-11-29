@@ -1,5 +1,5 @@
 import type { AdapterState } from '@agent-hq/adapter-claude-code';
-import type { IncomingAgentEvent } from '@agent-hq/events';
+import { parseIncomingEvent, type IncomingAgentEvent } from '@agent-hq/events';
 import {
   appendFileSync,
   closeSync,
@@ -66,22 +66,60 @@ const segmentName = (n: number) => `seg-${String(n).padStart(6, '0')}.jsonl`;
 const compare = (a: EventPosition, b: EventPosition) =>
   a.segment - b.segment || a.line - b.line || a.event - b.event;
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+/** The restored state must have the shape the processor relies on. */
+function validState(value: unknown): value is ProcessorState {
+  if (!isRecord(value) || !isRecord(value['adapter']) || !isRecord(value['dropped'])) return false;
+  const { ino, offset } = value['dropped'];
+  if (!isCount(ino) || !isCount(offset)) return false;
+  const unknown = value['droppedUnknownSession'];
+  if (unknown !== undefined && !isCount(unknown)) return false;
+  return Object.values(value['adapter']).every(
+    (session) =>
+      isRecord(session) &&
+      isCount(session['nextSequence']) &&
+      isRecord(session['subagents']) &&
+      isRecord(session['tools']) &&
+      Array.isArray(session['finished']),
+  );
+}
+
+/**
+ * A line is restored only if its state has the expected shape and every event still passes
+ * the contract: a damaged or hand-edited line must not become state or be sent.
+ */
 function parseLine(text: string): OutboxLine | null {
   try {
-    const value = JSON.parse(text) as Partial<OutboxLine>;
-    if (typeof value.spoolId !== 'string' || !Array.isArray(value.events)) return null;
-    if (typeof value.state !== 'object' || value.state === null) return null;
-    return value as OutboxLine;
+    const value: unknown = JSON.parse(text);
+    if (!isRecord(value) || typeof value['spoolId'] !== 'string') return null;
+    if (!Array.isArray(value['events']) || !validState(value['state'])) return null;
+    const events: IncomingAgentEvent[] = [];
+    for (const raw of value['events']) {
+      const parsed = parseIncomingEvent(raw);
+      if (!parsed.ok || parsed.ignoredFields.length > 0) return null;
+      events.push(parsed.event);
+    }
+    return { spoolId: value['spoolId'], events, state: value['state'] };
   } catch {
     return null;
   }
+}
+
+/** `writeSync` may write less than asked: loop until everything is written. */
+export function writeFully(fd: number, text: string): void {
+  const buffer = Buffer.from(text);
+  let offset = 0;
+  while (offset < buffer.length) offset += writeSync(fd, buffer, offset, buffer.length - offset);
 }
 
 function writeAtomic(path: string, text: string): void {
   const tmp = `${path}.tmp`;
   const fd = openSync(tmp, 'w', 0o600);
   try {
-    writeSync(fd, text);
+    writeFully(fd, text);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -124,7 +162,8 @@ export class Outbox {
 
   /** Reads a segment without following symlinks; refuses one others could read or write. */
   private readSegment(path: string, euid: number): string {
-    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    // O_NONBLOCK: a FIFO planted in place of a segment must not hang the open.
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = fstatSync(fd);
       if (!stat.isFile() || stat.uid !== euid || (stat.mode & 0o077) !== 0) {
@@ -218,10 +257,20 @@ export class Outbox {
     if (this.bytes > 0 && this.bytes + Buffer.byteLength(text) > OUTBOX_LIMITS.segmentBytes) {
       this.rotate();
     }
-    const fd = openSync(join(this.paths.outbox, segmentName(this.segment)), 'a', 0o600);
+    const path = join(this.paths.outbox, segmentName(this.segment));
+    const fd = openSync(path, 'a', 0o600);
     try {
-      writeSync(fd, text);
+      writeFully(fd, text);
       fsyncSync(fd);
+    } catch (error) {
+      // A partial write (disk full, I/O error) must not stay as a torn line in the middle:
+      // put the file back to its last complete line before giving up.
+      try {
+        ftruncateSync(fd, this.bytes);
+      } catch {
+        // The next load cuts a torn last line anyway.
+      }
+      throw error;
     } finally {
       closeSync(fd);
     }

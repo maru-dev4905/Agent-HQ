@@ -60,13 +60,11 @@ export class Processor {
   /** Processes everything waiting. Returns how many events were produced. */
   tick(): number {
     const before = this.outbox.peek().length;
+    // Mapped and recorded before a crash, not yet deleted: delete it before anything else,
+    // whatever its place in the listing (a new entry must never be committed first).
     const alreadyMapped = this.outbox.lastSpoolEntry();
+    if (alreadyMapped !== null) removeSpoolEntry(this.paths, alreadyMapped);
     for (const name of listSpool(this.paths)) {
-      if (name === alreadyMapped) {
-        // Mapped and recorded before a crash, not yet deleted: delete only.
-        removeSpoolEntry(this.paths, name);
-        continue;
-      }
       const entry = readSpoolEntry(this.paths, name, this.euid);
       if (entry === null) {
         this.stats.discarded += 1;

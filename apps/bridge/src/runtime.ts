@@ -1,16 +1,17 @@
+import { randomBytes } from 'node:crypto';
 import {
   closeSync,
   fsyncSync,
+  linkSync,
   openSync,
   readFileSync,
   renameSync,
   rmSync,
-  writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import type { Credentials } from './credentials.js';
 import type { BridgePaths } from './home.js';
-import { Outbox } from './outbox.js';
+import { Outbox, writeFully } from './outbox.js';
 import { Processor } from './processor.js';
 import { Sender, type QuarantineRecord, type SendOutcome } from './sender.js';
 
@@ -26,7 +27,7 @@ export const quarantineLog = (paths: BridgePaths) => join(paths.home, 'quarantin
 function appendLine(path: string, line: object): void {
   const fd = openSync(path, 'a', 0o600);
   try {
-    writeSync(fd, `${JSON.stringify(line)}\n`);
+    writeFully(fd, `${JSON.stringify(line)}\n`);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -53,7 +54,7 @@ export function pruneQuarantineLog(paths: BridgePaths, now: Date): void {
   const tmp = `${quarantineLog(paths)}.tmp`;
   const fd = openSync(tmp, 'w', 0o600);
   try {
-    writeSync(fd, kept.map((l) => `${l}\n`).join(''));
+    writeFully(fd, kept.map((l) => `${l}\n`).join(''));
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -93,18 +94,19 @@ export interface PipelineDeps {
   pollMs?: number;
 }
 
+/** Waits `ms` or until aborted; the abort listener is always removed (no build-up per wait). */
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     if (signal.aborted) return resolve();
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 
 export const runLock = (paths: BridgePaths) => join(paths.home, 'run.lock');
@@ -119,30 +121,72 @@ function alive(pid: number): boolean {
   }
 }
 
+const readPid = (path: string): number | null => {
+  try {
+    const pid = Number(readFileSync(path, 'utf8').trim());
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * One `run` per Bridge home: two would map the same spool entries with separate state and
- * interleave outbox lines. A lock left by a process that no longer exists is taken over.
+ * interleave outbox lines.
+ * - The lock appears atomically with its PID already written: a private file is written
+ *   first and then hard-linked to `run.lock` (`link` fails if the lock exists), so nobody
+ *   ever sees an empty lock.
+ * - A lock whose process is gone is taken over by renaming it away first (atomic). If what
+ *   was moved turns out to be a newer, live lock, it is linked back.
  */
 export function acquireRunLock(paths: BridgePaths, pid: number): () => void {
-  const path = runLock(paths);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = openSync(path, 'wx', 0o600);
-      writeSync(fd, `${pid}\n`);
-      closeSync(fd);
-      return () => rmSync(path, { force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const holder = Number(readFileSync(path, 'utf8').trim());
-      if (Number.isInteger(holder) && holder > 0 && alive(holder)) {
-        throw new Error(`another \`agent-hq-bridge run\` is active (pid ${holder})`, {
-          cause: error,
-        });
-      }
-      rmSync(path, { force: true });
-    }
+  const lock = runLock(paths);
+  const mine = `${lock}.${pid}.${randomBytes(4).toString('hex')}`;
+  const fd = openSync(mine, 'wx', 0o600);
+  try {
+    writeFully(fd, `${pid}\n`);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
   }
-  throw new Error('could not take the run lock');
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        linkSync(mine, lock);
+        return () => {
+          // Remove the lock only while it is still ours.
+          if (readPid(lock) === pid) rmSync(lock, { force: true });
+        };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      }
+      const holder = readPid(lock);
+      if (holder !== null && alive(holder)) {
+        throw new Error(`another \`agent-hq-bridge run\` is active (pid ${holder})`);
+      }
+      const moved = `${lock}.stale.${pid}.${randomBytes(4).toString('hex')}`;
+      try {
+        renameSync(lock, moved);
+      } catch {
+        continue; // someone else moved or replaced it: look again
+      }
+      const movedPid = readPid(moved);
+      if (movedPid !== null && movedPid !== holder && alive(movedPid)) {
+        // We moved a lock taken in the meantime: give it back.
+        try {
+          linkSync(moved, lock);
+        } catch {
+          // A third run holds it now; either way it is not ours.
+        }
+        rmSync(moved, { force: true });
+        throw new Error(`another \`agent-hq-bridge run\` is active (pid ${movedPid})`);
+      }
+      rmSync(moved, { force: true });
+    }
+    throw new Error('could not take the run lock');
+  } finally {
+    rmSync(mine, { force: true });
+  }
 }
 
 /** Pause after an unexpected failure, so a persistent fault does not spin. */
@@ -151,7 +195,12 @@ const ERROR_PAUSE_MS = 5000;
 /** Runs until stopped or the token is refused. Resolves with why it ended. */
 export async function runPipeline(deps: PipelineDeps): Promise<'stopped' | 'unauthorized'> {
   const { paths } = deps;
-  pruneQuarantineLog(paths, deps.now());
+  try {
+    pruneQuarantineLog(paths, deps.now());
+  } catch (error) {
+    // Housekeeping must never keep the outbox from being delivered.
+    deps.onError?.(error);
+  }
   const outbox = Outbox.open(paths, deps.euid);
   const processor = new Processor(paths, outbox, deps.euid, deps.now);
   const sender = new Sender({

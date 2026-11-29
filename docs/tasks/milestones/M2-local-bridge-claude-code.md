@@ -211,6 +211,19 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - ADR §7과의 차이: dropped 기록은 spool 항목 사이에 시간순으로 끼워 넣지 않고 spool 처리 뒤에 처리한다. `occurredAt`은 유실 시각이라 Projector의 상태 계산은 같고, 순번 위치만 다르다.
 - 강제 종료 검증 범위: 프로세스를 실제로 SIGKILL하지는 않았다. kill이 남기는 디스크 상태(잘린 줄, 지우지 못한 spool 항목, 저장하지 못한 cursor)를 만들어 재시작하는 단위 테스트로 확인했다. 실제 강제 종료는 HQ-211에서 확인한다.
 - verification(수정 후): Bridge 단위 48개, `pnpm verify`(단위 281), `pnpm test:integration`(80, Bridge outbox 3·pairing 5)
+- PR #19 CodeRabbit 1차: CHANGES_REQUESTED (Major 11) → 반영:
+  - 복원하는 줄의 상태 형태와 Event 계약 검증(통과하지 못하면 그 줄은 손상으로 처리)
+  - append 실패 시 파일을 마지막 온전한 줄로 되돌림
+  - 부분 쓰기 반복(`writeFully`)
+  - 복구할 spool 항목을 새 항목보다 먼저 삭제
+  - 대기의 abort 리스너 해제
+  - run lock을 PID가 쓰인 파일의 `link`로 원자적으로 만들고, 오래된 lock은 rename으로 치운 뒤 새 lock이면 되돌림
+  - 격리 로그 정리 실패가 전송을 막지 않음
+  - 오류 응답 본문을 받지 못하면 거부가 아니라 재시도
+  - 200 응답의 `idempotencyKey`가 보낸 순서대로 일치할 때만 전진
+  - spool·세그먼트·`dropped.log`·자격 증명을 `O_NONBLOCK`으로 열어 FIFO에서 멈추지 않음
+  - 회귀 테스트 4개 추가 → Bridge 단위 52개, `pnpm verify`(단위 285), `pnpm test:integration`(80)
+  - 테스트하지 않은 것: append 도중 실패(디스크 가득 참)는 재현하지 않고 코드로만 처리
 
 ### HQ-205 — ADR-0007 결정의 HQ 쪽 반영 (끊김 해제·세션 생존)
 - Status: Backlog · Risk: 3 (Projection 규칙) · Role: Worker → Reviewer

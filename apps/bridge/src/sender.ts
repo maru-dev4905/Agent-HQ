@@ -68,9 +68,16 @@ interface ErrorBody {
 }
 
 /** Reads only the error code and the `events.N` indexes of an error response. */
-async function errorBody(response: Response): Promise<ErrorBody> {
+async function errorBody(response: Response): Promise<ErrorBody | null> {
+  let text: string;
   try {
-    const body = (await response.json()) as { error?: { code?: unknown; issues?: unknown } };
+    text = await response.text();
+  } catch {
+    // The body never arrived (connection dropped): that is not a refusal of the events.
+    return null;
+  }
+  try {
+    const body = JSON.parse(text) as { error?: { code?: unknown; issues?: unknown } };
     const issues = Array.isArray(body.error?.issues)
       ? (body.error.issues as { path?: unknown }[])
       : [];
@@ -159,7 +166,11 @@ export class Sender {
       let accepted: boolean;
       try {
         const body = ingestResponseSchema.safeParse(await response.json());
-        accepted = body.success && body.data.results.length === batch.length;
+        // Each result must answer the event sent at that place, key for key.
+        accepted =
+          body.success &&
+          body.data.results.length === batch.length &&
+          body.data.results.every((r, i) => r.idempotencyKey === batch[i]?.event.idempotencyKey);
       } catch {
         accepted = false;
       }
@@ -192,6 +203,7 @@ export class Sender {
       return this.backoff(`HTTP ${status}`);
     }
     const body = await errorBody(response);
+    if (body === null) return this.backoff(`HTTP ${status} (no body)`);
     // The code comes from the server: keep it only if it looks like one of ours.
     const safeCode =
       body.code !== undefined && /^[A-Z_]{1,40}$/.test(body.code) ? body.code : 'UNKNOWN';

@@ -10,10 +10,10 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { InsecurePathError, type BridgePaths } from './home.js';
+import { writeFully } from './outbox.js';
 
 /**
  * The connection token, stored only in `<BRIDGE_HOME>/credentials.json` (0600, ADR-0007 §5).
@@ -58,7 +58,10 @@ export function readCredentials(paths: BridgePaths, euid: number): Credentials |
   let fd: number;
   try {
     // O_NOFOLLOW: a symlink in place of the file is refused rather than followed.
-    fd = openSync(paths.credentials, constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openSync(
+      paths.credentials,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return null;
@@ -112,7 +115,7 @@ export function writeCredentials(paths: BridgePaths, credentials: Credentials): 
   const fd = openSync(tmp, 'wx', 0o600);
   try {
     try {
-      writeSync(fd, `${JSON.stringify(credentials)}\n`);
+      writeFully(fd, `${JSON.stringify(credentials)}\n`);
       fsyncSync(fd);
     } finally {
       closeSync(fd);

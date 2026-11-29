@@ -12,10 +12,10 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import type { BridgePaths } from './home.js';
+import { writeFully } from './outbox.js';
 
 /**
  * Spool: the hand-off from the hook command to the Bridge (ADR-0007 §2, §3, §7). One file
@@ -71,7 +71,7 @@ function appendDropped(paths: BridgePaths, record: object): void {
   }
   const fd = openSync(paths.droppedLog, 'a', 0o600);
   try {
-    writeSync(fd, `${JSON.stringify(record)}\n`);
+    writeFully(fd, `${JSON.stringify(record)}\n`);
   } finally {
     closeSync(fd);
   }
@@ -108,7 +108,7 @@ export function writeSpoolEntry(paths: BridgePaths, raw: unknown, meta: SpoolMet
     const tmp = join(paths.spoolTmp, name);
     const fd = openSync(tmp, 'wx', 0o600);
     try {
-      writeSync(fd, text);
+      writeFully(fd, text);
     } finally {
       closeSync(fd);
     }
@@ -141,7 +141,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export function readSpoolEntry(paths: BridgePaths, name: string, euid: number): SpoolEntry | null {
   let fd: number;
   try {
-    fd = openSync(join(paths.spool, name), constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openSync(
+      join(paths.spool, name),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
   } catch {
     return null;
   }
@@ -197,7 +200,10 @@ export function readDropped(
 ): { records: DroppedRecord[]; position: { ino: number; offset: number } } {
   let fd: number;
   try {
-    fd = openSync(paths.droppedLog, constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openSync(
+      paths.droppedLog,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
   } catch {
     return { records: [], position: from };
   }

@@ -8,6 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IncomingAgentEvent } from '@agent-hq/events';
@@ -434,6 +435,73 @@ describe('processor + outbox + sender (HQ-204)', () => {
     // A lock left by a process that is gone is taken over.
     writeFileSync(runLock(paths), '999999999\n', { mode: 0o600 });
     acquireRunLock(paths, process.pid)();
+  });
+
+  it('treats a 200 whose results do not match the sent keys as not delivered', async () => {
+    const hq = fakeHq();
+    hook('SessionStart');
+    hq.set((events) =>
+      json(200, {
+        results: events.map(() => ({
+          idempotencyKey: 'someone-else',
+          status: 'stored',
+          storeSequence: '1',
+          ignoredFields: [],
+          redactedFields: [],
+        })),
+      }),
+    );
+    const p = pipeline(hq);
+    expect((await p.drain()).kind).toBe('config_error');
+    expect(p.outbox.peek()).toHaveLength(1);
+  });
+
+  it('backs off when an error response body never arrives (not a refusal of the events)', async () => {
+    const hq = fakeHq();
+    hook('SessionStart');
+    hq.set(() => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.error(new Error('connection reset'));
+        },
+      });
+      return new Response(body, { status: 400 });
+    });
+    const p = pipeline(hq);
+    expect((await p.drain()).kind).toBe('wait');
+    expect(p.quarantined).toEqual([]);
+    expect(p.outbox.peek()).toHaveLength(1);
+  });
+
+  it('does not restore a line whose events no longer pass the contract', async () => {
+    const hq = fakeHq();
+    hq.set(() => {
+      throw new TypeError('fetch failed');
+    });
+    hook('SessionStart');
+    hook('Stop');
+    await pipeline(hq).drain();
+    const segment = join(paths.outbox, 'seg-000001.jsonl');
+    const lines = readFileSync(segment, 'utf8')
+      .split('\n')
+      .filter((l) => l !== '');
+    const tampered = JSON.parse(lines[0] ?? '') as { events: { type: string }[] };
+    tampered.events[0] = { ...tampered.events[0], type: 'not.a.type' };
+    writeFileSync(segment, `${JSON.stringify(tampered)}\n${lines[1]}\n`, { mode: 0o600 });
+    const box = Outbox.open(paths, euid, { readOnly: true });
+    expect(box.corruptLines).toBe(1);
+    expect(box.peek().map((p) => p.event.type)).toEqual(['agent.status.changed']);
+  });
+
+  it('a FIFO planted in the spool is skipped without blocking', async () => {
+    const fifo = join(paths.spool, `${'1'.repeat(13)}-${'0'.repeat(20)}-1-deadbeef.json`);
+    execFileSync('mkfifo', [fifo]);
+    const hq = fakeHq();
+    hook('SessionStart');
+    const p = pipeline(hq);
+    expect((await p.drain()).kind).toBe('idle');
+    expect(p.processor.stats.discarded).toBe(1);
+    expect([...hq.stored.values()].map((e) => e.type)).toEqual(['agent.connected']);
   });
 
   it('confirms a not-executed tool call after the grace period (timer line)', async () => {
