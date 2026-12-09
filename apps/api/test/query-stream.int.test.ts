@@ -225,6 +225,21 @@ describe('query API', () => {
     expect(seen).toEqual(await allSequences());
   });
 
+  it('refuses the M3 event parameters until they are served (HQ-301 → HQ-302)', async () => {
+    await ingest(await connect(), batch('m3', 1));
+    for (const query of [
+      'before=head',
+      'agentInstanceId=a1',
+      'connectionId=c1&externalSessionId=s1',
+    ]) {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/workspaces/local/events?${query}`,
+      });
+      expect(response.statusCode).toBe(400);
+    }
+  });
+
   it('rejects unknown workspaces, invalid queries and foreign Host or Origin', async () => {
     expect(
       (await app.inject({ method: 'GET', url: '/workspaces/nope/agents' })).json(),

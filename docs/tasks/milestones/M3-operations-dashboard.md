@@ -59,7 +59,7 @@
 ---
 
 ### HQ-300 — M3 Task 분해
-- Status: In Review (2026-12-09) · Risk: 1 · Role: Coordinator → Reviewer
+- Status: Done (2026-12-09, PR #27) · Risk: 1 · Role: Coordinator → Reviewer
 - Objective: M3를 실행 가능한 Task로 나누고 범위(포함·제외)를 정한다.
 - Background: M2 종료(HQ-211), roadmap
 - Scope: 이 파일, backlog, roadmap, current-status, changelog, CLAUDE.md §2, task-protocol DoD의 CodeRabbit 문구
@@ -74,11 +74,11 @@
 - Risks: 없음
 - Execution Log:
   #### Run 2026-12-09-7
-  - agent_id: claude-code:main (Coordinator) · status: In Review
+  - agent_id: claude-code:main (Coordinator) · status: succeeded
   - 로컬 리뷰: 수정 요청 (High 3, Medium 7, Low 3) → 반영: 계약 Task(HQ-301) 분리, Trace 데이터 출처(세션 목록 API, span은 Event·Read Model로 계산), 세션 필터는 Connection+외부 세션 ID, `headCursor`, `unfinished`는 조회 때 계산, migration 의존성 명시, 화면 Task 순차 진행과 디렉터리 명시, HQ-308 목표값·데이터 생성 방법, 대응표, 접근성·반응형 AC, 문서 불일치(roadmap·M2 HQ-211·current-status·backlog·task-protocol DoD) 정리
 
 ### HQ-301 — M3 Query 계약
-- Status: Backlog · Risk: 3 (API 계약) · Role: Architect → Reviewer
+- Status: In Review (2026-12-09) · Risk: 3 (API 계약) · Role: Architect → Reviewer
 - Objective: M3 화면에 필요한 조회 계약을 먼저 정한다. 구현은 HQ-302·HQ-303이 한다.
 - Background: 분해 규칙(계약 먼저), TD-010, ui-ux §4
 - Scope: `packages/contracts`에 아래를 정의하고 architecture N7에 적는다.
@@ -94,10 +94,26 @@
 - Dependencies: HQ-300
 - Files Expected to Change: `packages/contracts/src/query/**`, `packages/contracts/src/*.test.ts`, `docs/foundation/architecture.md` N7
 - Acceptance Criteria:
-  - [ ] 잘못된 조합(`after`와 `before` 동시, 세션 필터에 Connection 없음)이 계약 테스트에서 거부된다
-  - [ ] 기존 계약은 바뀌지 않는다(기존 계약 테스트 통과, 새 필드는 선택)
+  - [x] 잘못된 조합(`after`와 `before` 동시, 세션 필터에 Connection 없음)이 계약 테스트에서 거부된다
+  - [x] 기존 계약은 바뀌지 않는다(기존 계약 테스트 통과, 새 필드는 선택)
 - Verification: 위험도 3 기준(순수 계약 → 계약 테스트로 G4 대체)
 - Risks: 계약만 있고 구현이 늦으면 Web이 404를 받는다 → HQ-302·303이 바로 뒤따른다
+- 결정: 최근 N건은 `before=head`로 받는다. 거꾸로 읽는 페이지는 오래된 순서로 돌려주고 `prevCursor`·`headCursor`를 붙인다. Tool 호출 범위는 정확히 하나(Agent 또는 세션)여야 한다.
+- 범위 변경: 구현(HQ-302)이 들어오기 전까지 API가 새 Event 파라미터를 400으로 거부하도록 `apps/api/src/query/query.service.ts`에 막아 두었다(무시하면 걸러지지 않은 결과를 걸러진 결과로 오해할 수 있음). `apps/api/test/query-stream.int.test.ts`에 테스트를 추가했다.
+- Execution Log:
+  #### Run 2026-12-09-8
+  - agent_id: claude-code:main (Architect) · status: In Review
+  - result: contracts에 `eventsQuerySchema` 확장(`before`·필터, refine 2개), `eventPageSchema.prevCursor·headCursor`, `agentDetailSchema`, `sessionsQuerySchema`·`sessionSummarySchema`·`sessionListSchema`, `toolCallsQuerySchema`·`toolCallViewSchema`·`TOOL_CALL_STATUSES`, `QUERY_PATHS`·`QUERY_LIMITS` 확장. architecture N7b
+  - verification: 계약 테스트 11개 추가(`packages/contracts/src/query/m3.test.ts`), 400 거부 통합 테스트, `pnpm verify`(단위 336)
+  - 로컬 리뷰: 수정 요청 (High 2, Medium 4, Low 4) → 반영:
+    - `gapCount`는 구간 수로, `eventCount`는 HQ 기록을 빼고 센다
+    - 거꾸로 읽는 페이지의 cursor 규칙(빈 페이지, `head`, 끝 판단, `nextCursor`, 필터와 무관한 `headCursor`)
+    - 세션의 `mainAgent`·`ended`는 Projector 전순서와 Read Model 기준(메인 Agent가 없을 때의 한계 포함)
+    - Tool 호출 상태를 Event에서 계산하는 규칙(`not_executed` 규약, `endedAt`, 보고된 `durationMs`)
+    - Event 필터는 AND로 결합하고, Tool 호출 범위를 섞으면 거부
+    - 목록 정렬과 `truncated`
+    - 400의 `path`를 실제 파라미터 이름으로, 공백뿐인 ID 거부
+    - Files(실제): `apps/api/src/query/query.service.ts`, `apps/api/test/query-stream.int.test.ts`
 
 ### HQ-302 — Query 구현: Agent 상세·Event 필터·최근 N건·세션 목록
 - Status: Backlog · Risk: 3 (API·DB) · Role: Worker → Reviewer

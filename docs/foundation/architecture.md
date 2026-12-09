@@ -357,6 +357,39 @@ agent-hq/
 - `GET /workspaces/:id/connections`의 `ConnectionView`에 `capabilities`(선언 안 함 = `null`, "알 수 없음"으로 표시)와 `capabilitiesReportedAt`를 추가했다. 저장된 값이 지금 계약에 맞지 않으면 `null`로 내보낸다(지원하는 척하지 않음).
 - Bridge는 `run`을 시작할 때마다 보고한다(`adapterVersion` = Bridge 버전). 실패해도 계속 실행하고, 다음 시작 때 다시 보고한다.
 
+### N7b. API 계약 — M3 조회 (HQ-301 정의, HQ-302·HQ-303 구현)
+기준 순서는 Projector 전순서(event-schema N8)다. 저장 순서가 아니므로, 늦게 도착한 Event나 HQ 기록이 "최신"이 되지 않는다.
+
+**`GET …/events` 확장** (기존 형식은 그대로)
+- `before=<cursor>|head`는 거꾸로 읽는 페이지다. cursor보다 오래된 Event 중 최신 `limit`건을 오래된 순서로 돌려준다.
+  - `prevCursor`: 페이지에서 가장 오래된 값이다. 빈 페이지면 요청의 `before`이고, `head`이면 `"0"`이다. 페이지가 `limit`보다 짧으면 시작에 닿은 것이다.
+  - `nextCursor`: 페이지의 최신값이다. 빈 페이지면 `headCursor`다.
+  - `headCursor`: 필터와 상관없는 워크스페이스 전체의 최신값이다. 빈 로그면 `"0"`이다. 페이지와 같은 시점에 읽는다. 스트림을 `after=<headCursor>`로 열면 빠짐·중복 없이 이어진다.
+  - `after`와 함께 쓸 수 없다.
+- 필터는 AND로 결합한다: `agentInstanceId`, `connectionId`, `externalSessionId`. `externalSessionId`에는 `connectionId`가 필요하다(Connection 범위에서만 유일).
+
+**`GET …/agents/:agentInstanceId`** → `{ agent, parent, children(직접 자식), staleThresholdMs }`
+- 같은 Connection 안에서 `parentExternalAgentId`로 찾는다. 없는 Agent는 404다.
+
+**`GET …/sessions?connectionId&limit`** → `{ sessions, truncated }`
+- 최근 수신 순이다. 저장하지 않고 Event에서 계산한다.
+- `eventCount`: 소스가 보낸 Event 수다. HQ의 gap 기록은 빼고 센다.
+- `gapCount`: 서로 다른 누락 구간 수다. HQ는 구간 하나를 Agent마다 기록하므로 구간 단위로 센다. 소스가 보낸 gap은 하나씩 센다.
+- `mainAgentInstanceId`: 세션에서 처음 `agent.connected`를 보낸 Agent다. 없으면 `null`이다.
+- `ended`: 메인 Agent의 Read Model에서 마지막 Event가 `agent.disconnected`인지다.
+
+**`GET …/tool-calls?agentInstanceId | connectionId+externalSessionId&limit`** → `{ toolCalls, truncated }`
+- 범위는 정확히 하나여야 하고, 섞으면 400이다. 최근 변경 순이다.
+- 상태:
+  - `running`: 시작만 있음
+  - `completed` / `failed`: 마지막 실제 결과
+  - `not_executed`: `tool.call.failed` + `errorCode: "not_executed"`(adapter 규약)이고 그 뒤 실제 결과가 없음
+  - `unfinished`: 조회할 때 계산한다. `running`이면서 세션이 `ended`인 경우다.
+- `notExecutedAt`: adapter가 기록한 `not_executed` Event의 시각이다. 늦은 실제 결과가 와도 남는다.
+- `durationMs`: 런타임이 보고한 값이다. 계산하지 않는다.
+
+**전환기 동작:** HQ-302가 구현하기 전까지 API는 새 Event 파라미터를 각각의 이름으로 400 거부한다.
+
 ### N8. Local Bridge 구조 (Accepted 2026-11-27, HQ-201)
 [ADR-0007](../decisions/ADR-0007-local-bridge.md): `Claude Code ─동기 command hook→ <BRIDGE_HOME>/spool (0700) → agent-hq-bridge run(매핑·세션 순번·JSONL outbox) ─HTTP(localhost)→ API`. Bridge는 outbound만 쓰고 포트를 열지 않는다.
 - 구현 기준(HQ-204): `run`은 Bridge 홈당 하나(`run.lock`). Event 단위 격리는 `events.N`을 가리키는 400·403·409만 한다. 413·issues 없는 400·409는 나눠 보낸다. 그 밖의 4xx와 HQ 형식이 아닌 200은 보존하고 재시도한다.
