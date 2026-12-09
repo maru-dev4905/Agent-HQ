@@ -13,12 +13,20 @@ export const QUERY_PATHS = {
   connections: '/workspaces/:workspaceId/connections',
   events: '/workspaces/:workspaceId/events',
   stream: '/workspaces/:workspaceId/stream',
+  // M3 (HQ-301): detail and trace reads.
+  agent: '/workspaces/:workspaceId/agents/:agentInstanceId',
+  sessions: '/workspaces/:workspaceId/sessions',
+  toolCalls: '/workspaces/:workspaceId/tool-calls',
 } as const;
 
 export const QUERY_LIMITS = {
   defaultEventPage: 100,
   /** Bounded so one response stays small even with large events (64 KiB each). */
   maxEventPage: 500,
+  defaultSessionPage: 50,
+  maxSessionPage: 200,
+  defaultToolCallPage: 200,
+  maxToolCallPage: 500,
 } as const;
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
@@ -38,17 +46,48 @@ export const storeCursorSchema = z
 const cursorSchema = storeCursorSchema;
 const isoSchema = z.iso.datetime();
 
-/** Query string of `GET …/events`. `after` is exclusive; omitted means from the start. */
-export const eventsQuerySchema = z.strictObject({
-  after: cursorSchema.optional(),
+const pageLimit = (max: number) =>
   // Plain decimal digits only (no `1e2`, `0x10` or padding), then range-checked.
-  limit: z
+  z
     .string()
     .regex(/^[1-9][0-9]{0,3}$/, 'Must be a positive integer')
     .transform(Number)
-    .pipe(z.number().max(QUERY_LIMITS.maxEventPage))
-    .optional(),
-});
+    .pipe(z.number().max(max));
+
+/** An HQ-assigned or runtime ID in a query string: bounded, no control characters. */
+const idParam = z
+  .string()
+  .min(1)
+  .max(256)
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  .regex(/^[^\u0000-\u001F\u007F]+$/, 'Must not contain control characters');
+
+/**
+ * Query string of `GET …/events`.
+ * - `after` (exclusive) pages forward from a cursor; omitted means from the start.
+ * - `before` (exclusive, HQ-301) pages backward: the newest `limit` events older than the
+ *   cursor, returned oldest first. `before=head` means "the most recent events". It cannot be
+ *   combined with `after`.
+ * - Filters (HQ-301): `agentInstanceId`, or a session — `externalSessionId` is the runtime's
+ *   ID and only unique within a connection, so it requires `connectionId`.
+ */
+export const eventsQuerySchema = z
+  .strictObject({
+    after: cursorSchema.optional(),
+    before: z.union([cursorSchema, z.literal('head')]).optional(),
+    limit: pageLimit(QUERY_LIMITS.maxEventPage).optional(),
+    agentInstanceId: idParam.optional(),
+    connectionId: idParam.optional(),
+    externalSessionId: idParam.optional(),
+  })
+  .refine((q) => q.after === undefined || q.before === undefined, {
+    message: 'Use either after or before, not both',
+    path: ['before'],
+  })
+  .refine((q) => q.externalSessionId === undefined || q.connectionId !== undefined, {
+    message: 'externalSessionId is only unique within a connection: give connectionId too',
+    path: ['connectionId'],
+  });
 export type EventsQuery = z.infer<typeof eventsQuerySchema>;
 
 export const agentViewSchema = z.object({
@@ -150,7 +189,113 @@ export const eventPageSchema = z.object({
    * empty. A page shorter than `limit` means the reader has caught up.
    */
   nextCursor: cursorSchema,
+  /**
+   * Backward pages only (`before`): pass as `before` to read the next older page; equals the
+   * request's `before` when the page is empty.
+   */
+  prevCursor: cursorSchema.optional(),
+  /**
+   * Backward pages only: the newest stored event when the page was read. Open the stream with
+   * `after=<headCursor>` (or `Last-Event-ID`) to continue without gaps or duplicates.
+   */
+  headCursor: cursorSchema.optional(),
 });
+
+/** `GET …/agents/:agentInstanceId` (HQ-301): one agent with its family (same connection). */
+export const agentDetailSchema = z.object({
+  agent: agentViewSchema,
+  /** The agent whose runtime ID is this agent's `parentExternalAgentId`, if HQ knows it. */
+  parent: agentViewSchema.nullable(),
+  /** Agents that name this agent as their parent. */
+  children: z.array(agentViewSchema),
+  staleThresholdMs: z.number().int().positive(),
+});
+export type AgentDetail = z.infer<typeof agentDetailSchema>;
+
+/** Query string of `GET …/sessions`: newest activity first. */
+export const sessionsQuerySchema = z.strictObject({
+  connectionId: idParam.optional(),
+  limit: pageLimit(QUERY_LIMITS.maxSessionPage).optional(),
+});
+export type SessionsQuery = z.infer<typeof sessionsQuerySchema>;
+
+/** One runtime session as seen in the event log (HQ-301). Derived; nothing is stored for it. */
+export const sessionSummarySchema = z.object({
+  connectionId: z.string(),
+  externalSessionId: z.string(),
+  /** Source time of the first and last event (may be skewed; see receivedAt). */
+  firstEventAt: isoSchema,
+  lastEventAt: isoSchema,
+  lastReceivedAt: isoSchema,
+  eventCount: z.number().int().nonnegative(),
+  /** HQ-recorded gaps (`event.gap.detected`) in this session. */
+  gapCount: z.number().int().nonnegative(),
+  /** The agent that connected first in the session (the main agent), if any. */
+  mainAgentInstanceId: z.string().nullable(),
+  /** The main agent's latest event is `agent.disconnected` (the session ended). */
+  ended: z.boolean(),
+});
+export const sessionListSchema = z.object({ sessions: z.array(sessionSummarySchema) });
+export type SessionSummary = z.infer<typeof sessionSummarySchema>;
+export type SessionList = z.infer<typeof sessionListSchema>;
+
+/**
+ * Query string of `GET …/tool-calls`: exactly one scope — an agent, or a session
+ * (`connectionId` + `externalSessionId`).
+ */
+export const toolCallsQuerySchema = z
+  .strictObject({
+    agentInstanceId: idParam.optional(),
+    connectionId: idParam.optional(),
+    externalSessionId: idParam.optional(),
+    limit: pageLimit(QUERY_LIMITS.maxToolCallPage).optional(),
+  })
+  .refine(
+    (q) =>
+      (q.agentInstanceId !== undefined) !==
+      (q.connectionId !== undefined && q.externalSessionId !== undefined),
+    {
+      message: 'Give either agentInstanceId, or connectionId with externalSessionId',
+      path: ['agentInstanceId'],
+    },
+  );
+export type ToolCallsQuery = z.infer<typeof toolCallsQuerySchema>;
+
+/**
+ * Status shown for a tool call. `unfinished` is derived when read: started, never finished,
+ * and the session's main agent has disconnected (domain-model N5 style; nothing is guessed
+ * into the log).
+ */
+export const TOOL_CALL_STATUSES = [
+  'running',
+  'completed',
+  'failed',
+  'not_executed',
+  'unfinished',
+] as const;
+
+/** One tool call (HQ-301; stored by HQ-303 per connection and runtime call ID). */
+export const toolCallViewSchema = z.object({
+  connectionId: z.string(),
+  externalToolCallId: z.string(),
+  externalSessionId: z.string().nullable(),
+  agentInstanceId: z.string(),
+  toolName: z.string(),
+  serverName: z.string().nullable(),
+  status: z.enum(TOOL_CALL_STATUSES),
+  errorCode: z.string().nullable(),
+  /** Source time of `tool.call.started`, if it arrived. */
+  startedAt: isoSchema.nullable(),
+  /** Source time of the completion or failure, if it arrived. */
+  endedAt: isoSchema.nullable(),
+  durationMs: z.number().int().nonnegative().nullable(),
+  /** When HQ recorded it as not executed; kept even if a late real result followed. */
+  notExecutedAt: isoSchema.nullable(),
+  lastStoreSequence: cursorSchema,
+});
+export const toolCallListSchema = z.object({ toolCalls: z.array(toolCallViewSchema) });
+export type ToolCallView = z.infer<typeof toolCallViewSchema>;
+export type ToolCallList = z.infer<typeof toolCallListSchema>;
 export type AgentList = z.infer<typeof agentListSchema>;
 export type TaskList = z.infer<typeof taskListSchema>;
 export type ConnectionList = z.infer<typeof connectionListSchema>;

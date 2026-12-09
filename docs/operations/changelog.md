@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (9) — HQ-301 M3 Query 계약 (PR)
+- [Added] contracts: Event `before`·필터, Agent 상세, 세션 목록, Tool 호출 계약(architecture N7b). 구현 전까지 API는 새 파라미터를 400으로 거부
+
 ## 2026-12-09 (8) — M2 종료, M3 계획 (HQ-300, PR)
 - [Changed] M2 Done(HQ-211 PR #26). `docs/tasks/milestones/M3-operations-dashboard.md`: HQ-300~310(계약 HQ-301 먼저), Phase 3 항목·종료 조건 대응표. task-protocol DoD에서 CodeRabbit 제거
 
