@@ -26,7 +26,7 @@ describe('overview', () => {
     });
     expect(result).toMatchObject({
       agents: 6,
-      active: 2,
+      active: 1, // idle went quiet past the threshold: stale, not active
       unknown: 1,
       stale: 5,
       failedTasks: 2,

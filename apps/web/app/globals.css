@@ -233,30 +233,31 @@ td {
   .timeline li {
     grid-template-columns: 1fr;
   }
-  /* One column on narrow screens (ui-ux §7): table rows become labelled blocks. */
-  table,
-  tbody,
-  tr,
-  td {
+  /* One column on narrow screens (ui-ux §7): rows of `table.stack` become labelled blocks.
+     Roles are set on the elements, so screen readers keep the table structure. */
+  table.stack,
+  .stack tbody,
+  .stack tr,
+  .stack td {
     display: block;
   }
-  thead {
+  .stack thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  tr {
+  .stack tr {
     border-bottom: 1px solid var(--line);
     padding: 4px 0;
   }
-  td {
+  .stack td {
     border: 0;
     padding: 2px 0;
     overflow-wrap: anywhere;
   }
-  td[data-label]::before {
+  .stack td[data-label]::before {
     content: attr(data-label) ' · ';
     color: var(--muted);
     font-size: 12px;

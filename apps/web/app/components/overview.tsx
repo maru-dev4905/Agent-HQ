@@ -23,11 +23,11 @@ export function OverviewSummary({ summary }: { summary: Overview }) {
           id="active"
           label="활성 Agent"
           value={summary.active}
-          note={`/ 전체 ${summary.agents} (연결됨·작업 중·대기·유휴)`}
+          note={`/ 전체 ${summary.agents} (연결됨·작업 중·대기·유휴, 오래됨 제외)`}
         />
         <Metric id="unknown" label="알 수 없음" value={summary.unknown} />
         <Metric id="stale" label="오래됨" value={summary.stale} note="(최근 수신 없음)" />
-        <Metric id="failed-tasks" label="실패 Task" value={summary.failedTasks} />
+        <Metric id="failed-tasks" label="실패 Task" value={summary.failedTasks} note="(누적)" />
         <Metric id="connections" label="Connection" value={summary.connections} />
       </dl>
       <h3>Agent 상태별</h3>
@@ -37,7 +37,7 @@ export function OverviewSummary({ summary }: { summary: Overview }) {
             <StatusBadge look={agentLook(status)} /> <span className="value">{count}</span>
           </li>
         ))}
-        <li data-status="stale">
+        <li data-derived="stale">
           <StatusBadge look={STALE_LOOK} /> <span className="value">{summary.stale}</span>
         </li>
       </ul>

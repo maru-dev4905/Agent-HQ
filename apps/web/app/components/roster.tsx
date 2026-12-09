@@ -17,16 +17,16 @@ export function AgentRoster(props: {
     return <p className="empty">아직 관찰된 Agent가 없습니다.</p>;
   }
   return (
-    <table>
-      <thead>
-        <tr>
-          <th>Agent</th>
-          <th>상태</th>
-          <th>현재 Task</th>
-          <th>마지막 수신</th>
+    <table className="stack" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Agent</th>
+          <th role="columnheader">상태</th>
+          <th role="columnheader">현재 Task</th>
+          <th role="columnheader">마지막 수신</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {props.agents.map((agent) => {
           const reason = unknownReason(agent);
           const stale = isStale(agent.lastReceivedAt, props.staleThresholdMs, props.now);
@@ -35,8 +35,8 @@ export function AgentRoster(props: {
             (t) => t.agentInstanceId === agent.agentInstanceId && CURRENT_TASK.has(t.status),
           );
           return (
-            <tr key={agent.agentInstanceId}>
-              <td data-label="Agent">
+            <tr key={agent.agentInstanceId} role="row">
+              <td role="cell" data-label="Agent">
                 <div className="name">
                   <Link href={`/agents/${encodeURIComponent(agent.agentInstanceId)}`}>
                     {agent.agentName ?? agent.agentInstanceId}
@@ -44,13 +44,13 @@ export function AgentRoster(props: {
                 </div>
                 {agent.roleHint !== null && <div className="sub">{agent.roleHint}</div>}
               </td>
-              <td data-label="상태">
+              <td role="cell" data-label="상태">
                 <StatusBadge look={agentLook(agent.observedStatus)} />
                 {stale && <StatusBadge look={STALE_LOOK} />}
                 {reason !== null && <div className="sub">{reason}</div>}
                 {agent.rawStatus !== null && <div className="sub">원본: {agent.rawStatus}</div>}
               </td>
-              <td data-label="현재 Task">
+              <td role="cell" data-label="현재 Task">
                 {task === undefined ? (
                   <span className="sub">—</span>
                 ) : (
@@ -59,7 +59,7 @@ export function AgentRoster(props: {
                   </>
                 )}
               </td>
-              <td data-label="마지막 수신">
+              <td role="cell" data-label="마지막 수신">
                 <time dateTime={agent.lastReceivedAt}>{time(agent.lastReceivedAt)}</time>
                 <div className="sub">{agent.lastEventType}</div>
               </td>

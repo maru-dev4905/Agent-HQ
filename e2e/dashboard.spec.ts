@@ -110,7 +110,8 @@ const API_PATH = '/hq-api/workspaces/local';
 test('overview: every number equals the Query API answer at the same moment (HQ-304)', async ({
   page,
 }) => {
-  const api = await startApi();
+  // Gap detection is pushed past the test: a late gap record would change the numbers.
+  const api = await startApi({ GAP_GRACE_MS: '600000' });
   const connection = await api.register();
   await openDashboard(page);
   const sent = await simulate(['--scenario', 'failure-gap', '--seed', '2'], connection);
@@ -126,8 +127,12 @@ test('overview: every number equals the Query API answer at the same moment (HQ-
   const { tasks } = (await get('/tasks')) as { tasks: { status: string }[] };
   const { connections } = (await get('/connections')) as { connections: unknown[] };
   const metric = (id: string) => page.locator(`[data-metric="${id}"] .value`);
-  const active = agents.filter((a) =>
-    ['connected', 'working', 'waiting', 'idle'].includes(a.observedStatus),
+  const now = Date.now();
+  const stale = (a: { lastReceivedAt: string }) =>
+    now - Date.parse(a.lastReceivedAt) > staleThresholdMs;
+  // Mirrors ACTIVE_STATUSES in apps/web/lib/overview.ts; stale agents are not active.
+  const active = agents.filter(
+    (a) => ['connected', 'working', 'waiting', 'idle'].includes(a.observedStatus) && !stale(a),
   ).length;
   await expect(metric('active')).toHaveText(String(active));
   await expect(metric('unknown')).toHaveText(
@@ -137,10 +142,7 @@ test('overview: every number equals the Query API answer at the same moment (HQ-
     String(tasks.filter((t) => t.status === 'failed').length),
   );
   await expect(metric('connections')).toHaveText(String(connections.length));
-  const now = Date.now();
-  await expect(metric('stale')).toHaveText(
-    String(agents.filter((a) => now - Date.parse(a.lastReceivedAt) > staleThresholdMs).length),
-  );
+  await expect(metric('stale')).toHaveText(String(agents.filter(stale).length));
   for (const status of new Set(agents.map((a) => a.observedStatus))) {
     await expect(page.locator(`[data-status="${status}"] .value`)).toHaveText(
       String(agents.filter((a) => a.observedStatus === status).length),
@@ -148,6 +150,24 @@ test('overview: every number equals the Query API answer at the same moment (HQ-
   }
   // The failure scenario fails a task: the number is not trivially zero.
   expect(tasks.some((t) => t.status === 'failed')).toBe(true);
+});
+
+test('overview: agents gone quiet past the threshold count as stale, not active (HQ-304)', async ({
+  page,
+}) => {
+  const api = await startApi({ STALE_THRESHOLD_MS: '1000', GAP_GRACE_MS: '600000' });
+  const connection = await api.register();
+  await openDashboard(page);
+  const sent = await simulate(['--scenario', 'single-agent', '--seed', '3'], connection);
+  await expect(timelineItems(page)).toHaveCount(sent);
+  const { agents } = (await (await page.request.get(`${API_PATH}/agents`)).json()) as {
+    agents: unknown[];
+  };
+  // The page re-evaluates stale every 10 s.
+  const metric = (id: string) => page.locator(`[data-metric="${id}"] .value`);
+  await expect(metric('stale')).toHaveText(String(agents.length), { timeout: 15_000 });
+  await expect(metric('active')).toHaveText('0');
+  await expect(page.locator('[data-derived="stale"] .value')).toHaveText(String(agents.length));
 });
 
 test('keyboard and navigation: visible focus, agent page, one shared stream (HQ-304)', async ({
@@ -188,6 +208,8 @@ test('keyboard and navigation: visible focus, agent page, one shared stream (HQ-
 
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/agents\/[^/]+$/);
+  // Focus moved to the new page's content.
+  await expect(page.locator('#content')).toBeFocused();
   await expect(page.getByRole('heading', { level: 1, name: 'worker' })).toBeVisible();
   await expect(page.getByText('유휴')).toBeVisible();
 

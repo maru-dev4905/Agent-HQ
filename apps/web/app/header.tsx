@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import type { StreamState } from '../lib/stream';
 import { useWorkspace } from './workspace';
 
@@ -17,6 +18,16 @@ const STREAM_TEXT: Record<StreamState, string> = {
 export function AppHeader() {
   const { stream, loadError, resetStream } = useWorkspace();
   const pathname = usePathname();
+  // After client-side navigation, move focus to the new page's content (keyboard and screen
+  // reader users would otherwise stay on the link they left). Not on the first load.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    document.getElementById('content')?.focus();
+  }, [pathname]);
   return (
     <header className="site">
       <div className="bar">

@@ -8,7 +8,10 @@ import { AGENT_STATUSES, isStale } from './status';
  * news is counted under what it last reported (or `unknown`), never as idle.
  */
 
-/** Statuses that count as active: the agent is there and reported it can work. */
+/**
+ * Statuses that count as active: the agent reported it is there and can work. An agent we have
+ * not heard from for longer than the stale threshold is NOT active, whatever it last said.
+ */
 export const ACTIVE_STATUSES = new Set(['connected', 'working', 'waiting', 'idle']);
 
 export interface Overview {
@@ -40,7 +43,11 @@ export function overview(input: {
   const statuses = input.agents.map((a) => a.observedStatus);
   return {
     agents: input.agents.length,
-    active: statuses.filter((s) => ACTIVE_STATUSES.has(s)).length,
+    active: input.agents.filter(
+      (a) =>
+        ACTIVE_STATUSES.has(a.observedStatus) &&
+        !isStale(a.lastReceivedAt, input.staleThresholdMs, input.now),
+    ).length,
     unknown: statuses.filter((s) => s === 'unknown').length,
     stale: input.agents.filter((a) => isStale(a.lastReceivedAt, input.staleThresholdMs, input.now))
       .length,

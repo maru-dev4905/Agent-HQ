@@ -207,7 +207,8 @@
     - `/agents/[agentInstanceId]` 자리: 공용 Read Model에서 현재 상태만 보여 준다(나머지는 HQ-305). Roster의 Agent 이름이 링크
     - 700px 이하에서 표가 라벨 붙은 블록 한 열로 바뀐다. 애니메이션 추가 없음
   - 결정: "활성"은 보고된 상태 집합으로만 센다(추론 없음). Usage는 대응표대로 제외
-  - verification: 단위 테스트(`lib/overview`), `pnpm test:e2e` 6/6(새 3개: Overview = API, 키보드·Focus·Agent 페이지·스트림 1개 유지, 360px 가로 스크롤 없음), `pnpm verify`
+  - 독립 리뷰(승인) 반영: "활성"에서 오래됨 제외(이벤트 없음으로 활성이라 말하지 않음), Overview E2E가 gap 감지를 테스트 밖으로 미루고 Stale 수를 실제로 검증, 좁은 화면 CSS를 `table.stack`으로 한정하고 role 명시, 클라이언트 이동 뒤 본문으로 Focus 이동, 잘못된 경로 값 디코드 방어, "실패 Task (누적)" 표기
+  - verification: 단위 테스트(`lib/overview`), `pnpm test:e2e` 7/7(새 4개: Overview = API, 오래됨 ≠ 활성, 키보드·Focus·Agent 페이지·스트림 1개 유지, 360px 가로 스크롤 없음), `pnpm verify`(345)
 
 ### HQ-305 — Agent 상세 화면
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer

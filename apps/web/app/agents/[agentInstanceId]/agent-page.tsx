@@ -6,19 +6,29 @@ import { agentLook, isStale, STALE_LOOK, unknownReason } from '../../../lib/stat
 import { StatusBadge } from '../../components/status-badge';
 import { useWorkspace } from '../../workspace';
 
+/** Route values arrive encoded; a malformed one is shown as-is instead of crashing. */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * Agent page (HQ-304: route and current state from the shared read models). Parent/child,
  * tasks, tool activity and its own timeline come with HQ-305 and are not shown before then.
  */
 export function AgentPage() {
   const params = useParams<{ agentInstanceId: string }>();
-  const id = decodeURIComponent(params.agentInstanceId);
+  const id = safeDecode(params.agentInstanceId);
   const { models, loadError, now } = useWorkspace();
   const back = <Link href="/">← Operations로</Link>;
   if (models === null) {
     return (
       <>
         <p>{back}</p>
+        <h1>Agent</h1>
         <p className="empty">{loadError === null ? '불러오는 중…' : '조회하지 못했습니다.'}</p>
       </>
     );
