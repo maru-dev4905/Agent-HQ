@@ -350,3 +350,86 @@ describe('declared capabilities (HQ-209)', () => {
     });
   });
 });
+
+describe('capability report retry (HQ-211 finding)', () => {
+  const capsHandler =
+    (state: { up: boolean; putStatus: number; puts: number }): Handler =>
+    (url, init) => {
+      if (!state.up) throw new TypeError('fetch failed');
+      if (init.method === 'PUT') {
+        state.puts += 1;
+        return state.putStatus === 200
+          ? json(200, {
+              connectionId: 'conn-1',
+              capabilitiesReportedAt: '2026-12-09T00:00:00.000Z',
+            })
+          : json(state.putStatus, {});
+      }
+      if (url.endsWith('/heartbeat')) {
+        return json(200, {
+          connectionId: 'conn-1',
+          status: 'connected',
+          lastHeartbeatAt: '2026-12-09T00:00:00.000Z',
+        });
+      }
+      return json(200, { results: [] });
+    };
+  const fetchOf = (handler: Handler) =>
+    ((url: string, init: RequestInit) => {
+      try {
+        return Promise.resolve(handler(url, init));
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    }) as typeof fetch;
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('reports once HQ comes back when it was down at start, and only once', async () => {
+    await runCli(['pair'], io(registered));
+    const state = { up: false, putStatus: 200, puts: 0 };
+    const stop = new AbortController();
+    const handler = capsHandler(state);
+    const running = runCli(
+      ['run'],
+      io(handler, {
+        fetch: fetchOf(handler),
+        stopSignal: stop.signal,
+        heartbeatIntervalMs: 20,
+        pollMs: 20,
+        random: () => 0,
+      }),
+    );
+    await wait(100);
+    expect(state.puts).toBe(0);
+    state.up = true;
+    // The heartbeat backoff is at least 1 s: allow a few seconds for the reconnect.
+    for (let i = 0; i < 300 && state.puts === 0; i++) await wait(20);
+    await wait(300); // several more heartbeats: no second report
+    stop.abort();
+    await running;
+    expect(state.puts).toBe(1);
+    expect(out.join('')).toContain('capabilities not reported yet');
+  }, 20_000);
+
+  it('does not retry a refusal that will not change', async () => {
+    await runCli(['pair'], io(registered));
+    const state = { up: true, putStatus: 404, puts: 0 };
+    const stop = new AbortController();
+    const handler = capsHandler(state);
+    out = [];
+    const running = runCli(
+      ['run'],
+      io(handler, {
+        fetch: fetchOf(handler),
+        stopSignal: stop.signal,
+        heartbeatIntervalMs: 20,
+        pollMs: 20,
+      }),
+    );
+    await wait(400);
+    stop.abort();
+    await running;
+    expect(state.puts).toBe(1);
+    expect(out.join('')).toContain('capabilities refused by HQ (not retried)');
+  }, 20_000);
+});

@@ -180,22 +180,41 @@ export const BRIDGE_CAPABILITIES: CapabilitySnapshot = {
 
 async function runLocked(io: CliIo, paths: BridgePaths, credentials: Credentials): Promise<void> {
   io.stdout(`connection ${credentials.connectionId} → ${credentials.apiUrl}\n`);
-  // Declared once per start, alongside the loops (a slow HQ must not delay heartbeats).
-  // A failure only delays it to the next start (not fatal).
-  void reportCapabilities(io.fetch, credentials, BRIDGE_CAPABILITIES, io.stopSignal).then(
-    (declared) => {
-      if (declared.kind !== 'ok' && !io.stopSignal.aborted) {
-        io.stdout(
-          'capabilities not reported yet (HQ not reachable or refused); retried on next start\n',
-        );
-      }
-    },
-  );
-
   // One controller stops both loops: the user's signal, or a refused token in either.
   const halt = new AbortController();
   io.stopSignal.addEventListener('abort', () => halt.abort(), { once: true });
   if (io.stopSignal.aborted) halt.abort();
+
+  // Capabilities are declared alongside the loops (a slow HQ must not delay heartbeats): at
+  // start, and again after a reconnect while HQ could not be reached. A refusal that will
+  // not change (404 from an older HQ, 400, 403) is reported once and not retried.
+  let capabilities: 'pending' | 'sending' | 'done' | 'refused' = 'pending';
+  let toldUnreported = false;
+  const declare = () => {
+    if (capabilities !== 'pending' || halt.signal.aborted) return;
+    capabilities = 'sending';
+    void reportCapabilities(io.fetch, credentials, BRIDGE_CAPABILITIES, halt.signal).then(
+      (result) => {
+        if (result.kind === 'ok') {
+          capabilities = 'done';
+          return;
+        }
+        capabilities = result.kind === 'retry' ? 'pending' : 'refused';
+        if (halt.signal.aborted) return;
+        if (capabilities === 'refused') {
+          io.stdout(
+            'capabilities refused by HQ (not retried): the dashboard shows them as unknown\n',
+          );
+        } else if (!toldUnreported) {
+          toldUnreported = true;
+          io.stdout(
+            'capabilities not reported yet (HQ not reachable); retried after reconnecting\n',
+          );
+        }
+      },
+    );
+  };
+  declare();
 
   let last = '';
   let unauthorized = false;
@@ -244,6 +263,7 @@ async function runLocked(io: CliIo, paths: BridgePaths, credentials: Credentials
           : result;
       },
       onState: (state) => {
+        if (state.kind === 'connected') declare();
         // Print state changes only: a healthy Bridge does not log every heartbeat.
         if (state.kind !== last) io.stdout(`${describe(state)}\n`);
         last = state.kind;

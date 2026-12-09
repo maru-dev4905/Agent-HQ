@@ -4,6 +4,10 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (7) — HQ-211 실제 세션 검증, M2 종료 (PR)
+- [Added] RES-002 §9: 실제 Claude Code 세션 5개로 M2 종료 조건 (1)~(7) 확인. ppid = Claude PID 확인, SIGKILL은 Stale로만(TD-012)
+- [Fixed] Bridge 시작 때 HQ가 꺼져 있으면 Capability가 재시작까지 보고되지 않던 문제(재연결 시 보고)
+
 ## 2026-12-09 (6) — HQ-210 Capability 화면 (PR)
 - [Added] Dashboard Connection 영역에 Capability 표시(미선언 = 알 수 없음, 항목별 지원/지원 안 함, 제어는 텍스트만). E2E 확인 추가
 
