@@ -175,6 +175,14 @@ describe('gap detection (HQ-108)', () => {
     // The scenario ends with agent.disconnected, so the final state is still decided by it.
     expect(await agentStatuses()).toEqual({ main: 'disconnected' });
 
+    // Session summary (HQ-302): one range, counted once; HQ's record is not a source event.
+    const sessions = (await app.inject({ method: 'GET', url: '/workspaces/local/sessions' })).json<{
+      sessions: { gapCount: number; eventCount: number; ended: boolean }[];
+    }>().sessions;
+    expect(sessions).toEqual([
+      expect.objectContaining({ gapCount: 1, eventCount: stream.length, ended: true }),
+    ]);
+
     const live = await readProjections(db, 'local');
     await replayProjections(eventStore, 'local');
     expect(await readProjections(db, 'local')).toEqual(live);

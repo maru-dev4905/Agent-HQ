@@ -33,8 +33,14 @@ const nextConfig: NextConfig = {
     // stay unreachable through the web server (the API has no user login yet, security §5).
     return Promise.resolve([
       {
-        source: '/hq-api/workspaces/:workspaceId/:view(agents|tasks|connections|events|stream)',
+        source:
+          '/hq-api/workspaces/:workspaceId/:view(agents|tasks|connections|events|stream|sessions|tool-calls)',
         destination: `${API_URL}/workspaces/:workspaceId/:view`,
+      },
+      // Agent detail (M3, HQ-302): one path segment, the agent's HQ ID.
+      {
+        source: '/hq-api/workspaces/:workspaceId/agents/:agentInstanceId',
+        destination: `${API_URL}/workspaces/:workspaceId/agents/:agentInstanceId`,
       },
     ]);
   },

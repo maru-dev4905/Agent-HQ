@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-302 Query 구현 (PR)
+- [Added] `GET …/agents/:id`, `GET …/sessions`, Event 필터·`before=head`(headCursor), 인덱스 migration `events_agent_index`
+
 ## 2026-12-09 (9) — HQ-301 M3 Query 계약 (PR)
 - [Added] contracts: Event `before`·필터, Agent 상세, 세션 목록, Tool 호출 계약(architecture N7b). 구현 전까지 API는 새 파라미터를 400으로 거부
 

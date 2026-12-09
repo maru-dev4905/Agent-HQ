@@ -1,9 +1,11 @@
 import { Controller, Get, Header, Inject, Param, Query } from '@nestjs/common';
 import {
   QUERY_PATHS,
+  type AgentDetail,
   type AgentList,
   type ConnectionList,
   type EventPage,
+  type SessionList,
   type TaskList,
 } from '@agent-hq/contracts';
 import { QueryService } from './query.service.js';
@@ -35,5 +37,23 @@ export class QueryController {
   @Header('Cache-Control', 'no-store')
   events(@Param('workspaceId') workspaceId: string, @Query() query: unknown): Promise<EventPage> {
     return this.query.eventPage(workspaceId, query);
+  }
+
+  @Get(QUERY_PATHS.agent)
+  @Header('Cache-Control', 'no-store')
+  agent(
+    @Param('workspaceId') workspaceId: string,
+    @Param('agentInstanceId') agentInstanceId: string,
+  ): Promise<AgentDetail> {
+    return this.query.agentDetail(workspaceId, agentInstanceId);
+  }
+
+  @Get(QUERY_PATHS.sessions)
+  @Header('Cache-Control', 'no-store')
+  sessions(
+    @Param('workspaceId') workspaceId: string,
+    @Query() query: unknown,
+  ): Promise<SessionList> {
+    return this.query.sessions(workspaceId, query);
   }
 }

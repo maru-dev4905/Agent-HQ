@@ -1,9 +1,11 @@
 import 'reflect-metadata';
 import {
+  agentDetailSchema,
   agentListSchema,
   connectionListSchema,
   eventPageSchema,
   eventViewSchema,
+  sessionListSchema,
   taskListSchema,
 } from '@agent-hq/contracts';
 import { createConnectionStore, createDatabaseClient, createEventStore } from '@agent-hq/database';
@@ -225,19 +227,145 @@ describe('query API', () => {
     expect(seen).toEqual(await allSequences());
   });
 
-  it('refuses the M3 event parameters until they are served (HQ-301 → HQ-302)', async () => {
-    await ingest(await connect(), batch('m3', 1));
-    for (const query of [
-      'before=head',
-      'agentInstanceId=a1',
-      'connectionId=c1&externalSessionId=s1',
-    ]) {
-      const response = await app.inject({
-        method: 'GET',
-        url: `/workspaces/local/events?${query}`,
-      });
-      expect(response.statusCode).toBe(400);
-    }
+  it('reads the most recent events backward and continues the stream from headCursor (HQ-302)', async () => {
+    const token = await connect();
+    await ingest(token, batch('a', 1));
+    await ingest(token, batch('b', 2));
+    const all = await allSequences();
+
+    const latest = eventPageSchema.parse(
+      (
+        await app.inject({ method: 'GET', url: '/workspaces/local/events?before=head&limit=5' })
+      ).json(),
+    );
+    expect(latest.events.map((e) => e.storeSequence)).toEqual(all.slice(-5));
+    expect(latest.headCursor).toBe(all.at(-1));
+    expect(latest.prevCursor).toBe(all.at(-5));
+
+    // Older pages follow prevCursor until a short page says the start was reached.
+    const older = eventPageSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/events?before=${latest.prevCursor}&limit=500`,
+        })
+      ).json(),
+    );
+    expect([...older.events, ...latest.events].map((e) => e.storeSequence)).toEqual(all);
+    expect(older.events.length).toBeLessThan(500);
+
+    // The stream opened at headCursor delivers what comes next, nothing twice.
+    const stream = openStream(`/workspaces/local/stream?after=${latest.headCursor}`);
+    await stream.ready();
+    await ingest(token, batch('c', 3));
+    const after = (await allSequences()).slice(all.length);
+    await stream.waitFor(after.length);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(ids(stream.messages)).toEqual(after);
+    stream.close();
+
+    // Empty backward pages repeat the cursor ("0" for head) and point at the head.
+    const empty = eventPageSchema.parse(
+      (await app.inject({ method: 'GET', url: '/workspaces/local/events?before=1' })).json(),
+    );
+    expect(empty).toMatchObject({ events: [], prevCursor: '1' });
+  });
+
+  it('filters events by agent and by session, and serves agent detail and sessions (HQ-302)', async () => {
+    const token = await connect();
+    await ingest(token, generate({ scenario: 'delegation', seed: 7 }));
+    await ingest(token, batch('solo', 3));
+
+    const agents = agentListSchema.parse(
+      (await app.inject({ method: 'GET', url: '/workspaces/local/agents' })).json(),
+    ).agents;
+    const worker = agents.find((a) => a.agentName === 'worker')!;
+    // Both runs share a connection and each has a "main": find the worker's own parent.
+    const workerParent = agentDetailSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/agents/${worker.agentInstanceId}`,
+        })
+      ).json(),
+    ).parent;
+    const mainOfDelegation = agents.find(
+      (a) => a.agentInstanceId === workerParent?.agentInstanceId,
+    )!;
+    expect(mainOfDelegation.agentName).toBe('main');
+
+    // Agent filter.
+    const workerEvents = eventPageSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/events?agentInstanceId=${worker.agentInstanceId}`,
+        })
+      ).json(),
+    ).events;
+    expect(workerEvents.length).toBeGreaterThan(0);
+    expect(workerEvents.every((e) => e.agentInstanceId === worker.agentInstanceId)).toBe(true);
+
+    // Agent detail: parent and direct children by runtime IDs within the connection.
+    const detail = agentDetailSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/agents/${mainOfDelegation.agentInstanceId}`,
+        })
+      ).json(),
+    );
+    expect(detail.parent).toBeNull();
+    expect(detail.children.map((c) => c.agentName).sort()).toEqual(['reviewer', 'worker']);
+    const workerDetail = agentDetailSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/agents/${worker.agentInstanceId}`,
+        })
+      ).json(),
+    );
+    expect(workerDetail.parent?.agentInstanceId).toBe(mainOfDelegation.agentInstanceId);
+    expect(
+      (await app.inject({ method: 'GET', url: '/workspaces/local/agents/no-such-agent' }))
+        .statusCode,
+    ).toBe(404);
+
+    // Sessions: both runs, newest activity first, with counts.
+    const sessions = sessionListSchema.parse(
+      (await app.inject({ method: 'GET', url: '/workspaces/local/sessions' })).json(),
+    );
+    expect(sessions.truncated).toBe(false);
+    expect(sessions.sessions).toHaveLength(2);
+    // Both simulator scenarios name their main agent `agent_main` on the same connection, so
+    // they share one agent instance; tell the sessions apart by their runtime session ID.
+    const delegation = sessions.sessions.find((x) => x.externalSessionId.includes('delegation'))!;
+    expect(delegation.mainAgentInstanceId).toBe(mainOfDelegation.agentInstanceId);
+    const delegationEvents = generate({ scenario: 'delegation', seed: 7 });
+    expect(delegation).toMatchObject({
+      connectionId: worker.connectionId,
+      eventCount: delegationEvents.length,
+      gapCount: 0,
+      ended: false, // the main agent completed; it never disconnected
+    });
+
+    // Session filter returns exactly that session's events.
+    const sessionEvents = eventPageSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/events?connectionId=${delegation.connectionId}&externalSessionId=${encodeURIComponent(delegation.externalSessionId)}&limit=500`,
+        })
+      ).json(),
+    ).events;
+    expect(sessionEvents).toHaveLength(delegationEvents.length);
+
+    // Limit and truncation.
+    const one = sessionListSchema.parse(
+      (await app.inject({ method: 'GET', url: '/workspaces/local/sessions?limit=1' })).json(),
+    );
+    expect(one).toMatchObject({ truncated: true });
+    expect(one.sessions).toHaveLength(1);
   });
 
   it('rejects unknown workspaces, invalid queries and foreign Host or Origin', async () => {

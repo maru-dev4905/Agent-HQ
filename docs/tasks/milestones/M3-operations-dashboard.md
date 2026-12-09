@@ -78,7 +78,7 @@
   - 로컬 리뷰: 수정 요청 (High 3, Medium 7, Low 3) → 반영: 계약 Task(HQ-301) 분리, Trace 데이터 출처(세션 목록 API, span은 Event·Read Model로 계산), 세션 필터는 Connection+외부 세션 ID, `headCursor`, `unfinished`는 조회 때 계산, migration 의존성 명시, 화면 Task 순차 진행과 디렉터리 명시, HQ-308 목표값·데이터 생성 방법, 대응표, 접근성·반응형 AC, 문서 불일치(roadmap·M2 HQ-211·current-status·backlog·task-protocol DoD) 정리
 
 ### HQ-301 — M3 Query 계약
-- Status: In Review (2026-12-09) · Risk: 3 (API 계약) · Role: Architect → Reviewer
+- Status: Done (2026-12-09, PR #28) · Risk: 3 (API 계약) · Role: Architect → Reviewer
 - Objective: M3 화면에 필요한 조회 계약을 먼저 정한다. 구현은 HQ-302·HQ-303이 한다.
 - Background: 분해 규칙(계약 먼저), TD-010, ui-ux §4
 - Scope: `packages/contracts`에 아래를 정의하고 architecture N7에 적는다.
@@ -102,7 +102,7 @@
 - 범위 변경: 구현(HQ-302)이 들어오기 전까지 API가 새 Event 파라미터를 400으로 거부하도록 `apps/api/src/query/query.service.ts`에 막아 두었다(무시하면 걸러지지 않은 결과를 걸러진 결과로 오해할 수 있음). `apps/api/test/query-stream.int.test.ts`에 테스트를 추가했다.
 - Execution Log:
   #### Run 2026-12-09-8
-  - agent_id: claude-code:main (Architect) · status: In Review
+  - agent_id: claude-code:main (Architect) · status: succeeded
   - result: contracts에 `eventsQuerySchema` 확장(`before`·필터, refine 2개), `eventPageSchema.prevCursor·headCursor`, `agentDetailSchema`, `sessionsQuerySchema`·`sessionSummarySchema`·`sessionListSchema`, `toolCallsQuerySchema`·`toolCallViewSchema`·`TOOL_CALL_STATUSES`, `QUERY_PATHS`·`QUERY_LIMITS` 확장. architecture N7b
   - verification: 계약 테스트 11개 추가(`packages/contracts/src/query/m3.test.ts`), 400 거부 통합 테스트, `pnpm verify`(단위 336)
   - 로컬 리뷰: 수정 요청 (High 2, Medium 4, Low 4) → 반영:
@@ -116,7 +116,7 @@
     - Files(실제): `apps/api/src/query/query.service.ts`, `apps/api/test/query-stream.int.test.ts`
 
 ### HQ-302 — Query 구현: Agent 상세·Event 필터·최근 N건·세션 목록
-- Status: Backlog · Risk: 3 (API·DB) · Role: Worker → Reviewer
+- Status: In Review (2026-12-10) · Risk: 3 (API·DB) · Role: Worker → Reviewer
 - Objective: HQ-301 계약 중 Agent 상세, Event 필터, `before`, 세션 목록을 구현한다.
 - Background: HQ-301
 - Scope:
@@ -128,12 +128,22 @@
 - Dependencies: HQ-301, migration(자율 진행 승인 범위)
 - Files Expected to Change: `packages/database/{prisma/**,src/query-store.ts,src/event-store.ts}`, `apps/api/src/query/**`, `apps/web/next.config.ts`, `apps/api/test/query-stream.int.test.ts`
 - Acceptance Criteria:
-  - [ ] 없는 Agent는 404, 자식 목록이 맞다
-  - [ ] 필터와 `before`가 계약대로 동작하고, `headCursor`부터 연 SSE에 빠짐·중복이 없다(통합 테스트)
-  - [ ] 세션 목록이 세션별 Event 수·종료 여부와 맞다
-  - [ ] 기존 조회·SSE 테스트가 통과한다
+  - [x] 없는 Agent는 404, 자식 목록이 맞다
+  - [x] 필터와 `before`가 계약대로 동작하고, `headCursor`부터 연 SSE에 빠짐·중복이 없다(통합 테스트)
+  - [x] 세션 목록이 세션별 Event 수·종료 여부와 맞다
+  - [x] 기존 조회·SSE 테스트가 통과한다
 - Verification: 위험도 3 기준 + G4
 - Risks: 큰 로그에서 세션 집계 비용 → 인덱스와 측정(HQ-308에서 10만 건 측정)
+- Execution Log:
+  #### Run 2026-12-10-1
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - query-store: `readEventPage`(앞으로·뒤로, AND 필터), `agentRefs`, `listSessions`(SQL 한 번. Projector 순서로 메인 Agent를 고르고, HQ gap은 구간 단위로 셈)
+    - migration `20261209020000_events_agent_index`, dev DB에 적용(자율 진행 승인)
+    - API: `GET …/agents/:id`, `GET …/sessions`, Event 필터·`before`. head를 먼저 읽어 페이지의 상한으로 쓴다(그래서 `headCursor`부터 연 스트림이 빠짐 없이 이어짐). HQ-301의 임시 400 거부는 제거
+    - Web rewrite에 `sessions`·`tool-calls`·Agent 상세 경로 추가
+  - 관찰: 시뮬레이터 시나리오들은 메인 Agent 외부 ID(`agent_main`)가 같다. 그래서 한 Connection에서 여러 세션을 돌리면 같은 Agent instance가 된다. Claude Code는 `main:<session>`이라 해당하지 않는다. 테스트는 세션 ID로 구분했다
+  - verification: 통합 테스트(거꾸로 읽는 페이지·`headCursor` 이음·빈 페이지, Agent·세션 필터, Agent 상세 부모·자식·404, 세션 목록·`truncated`, `gapCount`=구간 1개), `pnpm verify`(337), `pnpm test:integration`(87)
 
 ### HQ-303 — Tool 호출 Read Model
 - Status: Backlog · Risk: 3 (Projection·migration) · Role: Worker → Reviewer

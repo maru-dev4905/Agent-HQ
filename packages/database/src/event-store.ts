@@ -264,7 +264,7 @@ function assertReadRange(after: bigint, limit: number): void {
   if (after < 0n) throw new RangeError('after must not be negative');
 }
 
-function toStoredEvent(row: {
+export function toStoredEvent(row: {
   storeSequence: bigint;
   id: string;
   workspaceId: string;

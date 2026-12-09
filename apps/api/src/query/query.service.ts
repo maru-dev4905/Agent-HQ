@@ -3,9 +3,12 @@ import {
   errorBody,
   eventsQuerySchema,
   QUERY_LIMITS,
+  sessionsQuerySchema,
+  type AgentDetail,
   type AgentList,
   type ConnectionList,
   type EventPage,
+  type SessionList,
   type TaskList,
 } from '@agent-hq/contracts';
 import {
@@ -77,27 +80,113 @@ export class QueryService {
   async eventPage(workspaceId: string, query: unknown): Promise<EventPage> {
     const parsed = eventsQuerySchema.safeParse(query);
     if (!parsed.success) throw invalidQuery(parsed.error.issues);
-    // Defined by the contract (HQ-301) but served from HQ-302: refuse rather than ignore, so
-    // a client never mistakes an unfiltered page for a filtered one.
-    const unserved = (
-      ['before', 'agentInstanceId', 'connectionId', 'externalSessionId'] as const
-    ).filter((key) => parsed.data[key] !== undefined);
-    if (unserved.length > 0) {
-      throw invalidQuery(
-        unserved.map((key) => ({ path: [key], message: 'Not supported yet (HQ-302)' })),
-      );
-    }
     await this.assertWorkspace(workspaceId);
-    const after = toCursor(parsed.data.after);
-    const page = await this.events.readFrom(
-      workspaceId,
-      after,
-      parsed.data.limit ?? QUERY_LIMITS.defaultEventPage,
-    );
-    const last = page.at(-1);
+    const { before, agentInstanceId, connectionId, externalSessionId } = parsed.data;
+    const limit = parsed.data.limit ?? QUERY_LIMITS.defaultEventPage;
+    const filter = {
+      ...(agentInstanceId === undefined ? {} : { agentInstanceId }),
+      ...(connectionId === undefined ? {} : { connectionId }),
+      ...(externalSessionId === undefined ? {} : { externalSessionId }),
+    };
+    if (before === undefined) {
+      const after = toCursor(parsed.data.after);
+      const page = await this.store.readEventPage(workspaceId, {
+        direction: 'forward',
+        after,
+        limit,
+        ...filter,
+      });
+      const last = page.at(-1);
+      return {
+        events: page.map(eventView),
+        nextCursor: (last?.storeSequence ?? after).toString(),
+      };
+    }
+    // The head is read first and bounds the page, so the stream opened at `headCursor` never
+    // skips an event committed while the page was read (writes are serialized per workspace).
+    const head = await this.store.headSequence(workspaceId);
+    const upper = before === 'head' ? head + 1n : BigInt(before);
+    const page = await this.store.readEventPage(workspaceId, {
+      direction: 'backward',
+      before: upper > head + 1n ? head + 1n : upper,
+      limit,
+      ...filter,
+    });
+    const oldest = page[0];
+    const newest = page.at(-1);
     return {
       events: page.map(eventView),
-      nextCursor: (last?.storeSequence ?? after).toString(),
+      nextCursor: (newest?.storeSequence ?? head).toString(),
+      prevCursor:
+        oldest === undefined ? (before === 'head' ? '0' : before) : oldest.storeSequence.toString(),
+      headCursor: head.toString(),
+    };
+  }
+
+  async agentDetail(workspaceId: string, agentInstanceId: string): Promise<AgentDetail> {
+    await this.assertWorkspace(workspaceId);
+    const [{ agents }, refs] = await Promise.all([
+      readProjections(this.db, workspaceId),
+      this.store.agentRefs(workspaceId),
+    ]);
+    const row = agents.find((a) => a.agentInstanceId === agentInstanceId);
+    if (row === undefined) throw new NotFoundException(errorBody('NOT_FOUND', 'Agent not found'));
+    const now = this.clock();
+    const { staleThresholdMs } = this.settings;
+    const view = (r: (typeof agents)[number]) => agentView(r, now, staleThresholdMs);
+    const external = new Map(refs.map((r) => [r.agentInstanceId, r]));
+    const own = external.get(agentInstanceId);
+    // Parent and children are linked by runtime agent IDs within the same connection.
+    const parentRef =
+      row.parentExternalAgentId === null
+        ? undefined
+        : refs.find(
+            (r) =>
+              r.connectionId === row.connectionId &&
+              r.externalAgentId === row.parentExternalAgentId,
+          );
+    const parent =
+      parentRef === undefined
+        ? undefined
+        : agents.find((a) => a.agentInstanceId === parentRef.agentInstanceId);
+    const children =
+      own === undefined
+        ? []
+        : agents.filter(
+            (a) =>
+              a.connectionId === row.connectionId &&
+              a.parentExternalAgentId === own.externalAgentId,
+          );
+    return {
+      agent: view(row),
+      parent: parent === undefined ? null : view(parent),
+      children: children.map(view),
+      staleThresholdMs,
+    };
+  }
+
+  async sessions(workspaceId: string, query: unknown): Promise<SessionList> {
+    const parsed = sessionsQuerySchema.safeParse(query);
+    if (!parsed.success) throw invalidQuery(parsed.error.issues);
+    await this.assertWorkspace(workspaceId);
+    const limit = parsed.data.limit ?? QUERY_LIMITS.defaultSessionPage;
+    const rows = await this.store.listSessions(workspaceId, {
+      limit: limit + 1,
+      ...(parsed.data.connectionId === undefined ? {} : { connectionId: parsed.data.connectionId }),
+    });
+    return {
+      sessions: rows.slice(0, limit).map((r) => ({
+        connectionId: r.connectionId,
+        externalSessionId: r.externalSessionId,
+        firstEventAt: r.firstEventAt.toISOString(),
+        lastEventAt: r.lastEventAt.toISOString(),
+        lastReceivedAt: r.lastReceivedAt.toISOString(),
+        eventCount: r.eventCount,
+        gapCount: r.gapCount,
+        mainAgentInstanceId: r.mainAgentInstanceId,
+        ended: r.ended,
+      })),
+      truncated: rows.length > limit,
     };
   }
 }
