@@ -2,18 +2,19 @@
 
 > 목적: 프로젝트의 현재 상태와 세션 간 인계. **모든 세션이 시작할 때 읽고, 끝날 때 갱신한다.**
 > 관리 책임: Coordinator (매 세션)
-> 최종 갱신: 2026-12-09 — Claude Code (M2 Done, M3 계획 HQ-300)
+> 최종 갱신: 2026-12-10 — Claude Code (M3 화면 HQ-301~308 Done, HQ-309 종료 점검)
 
 ## 1. 요약
 - 단계: **M3 / Phase 3 Operations Dashboard — In Progress**. M2 Done(2026-12-09), M1 Done(2026-11-27), M0 완료(HQ-005는 Backlog)
-- 완료: M0, M1(HQ-101~113), M2(HQ-200~211, 2026-12-09). 최근: HQ-204(PR #19), HQ-206(#21), HQ-207(#22), HQ-205(#23), HQ-208·209(#24), HQ-210(#25), HQ-211(#26). 진행 중: HQ-308(HQ-300 #27 ~ HQ-307 #34 Done)
+- 완료: M0, M1(HQ-101~113), M2(HQ-200~211, 2026-12-09). 최근: HQ-204(PR #19), HQ-206(#21), HQ-207(#22), HQ-205(#23), HQ-208·209(#24), HQ-210(#25), HQ-211(#26). 진행 중: HQ-309·310(HQ-300 #27 ~ HQ-308 #35 Done)
 - Gate: CI가 PR마다 `verify`·`integration` 실행. main 보호: 필수 check는 CI 2개(HQ-006부터 승인 필수 없음)
 - Git: Task마다 브랜치 → 로컬 독립 리뷰 → PR(`risk:*` 라벨) → CI 통과 → 머지. CodeRabbit은 2026-12-09부터 미사용. 2026-12-09 자율 진행 승인으로 Agent가 CI·리뷰 후 직접 머지 ([review-protocol §6](../agents/review-protocol.md#6-작업--머지-흐름-2026-11-23-사용자-결정-hq-004))
 
 ## 2. 진행 중 / 대기
 | Task | 상태 | 비고 |
 |---|---|---|
-| HQ-308 긴 목록·최근 N건 (TD-010) | In Review | 다음: HQ-309(Dashboard = API, M3 종료 점검), HQ-310(RES-004·ADR-0008) |
+| HQ-309 M3 종료 점검 | In Review | 종료 조건 (1)~(5) E2E 근거 기록. 실세션 1회는 사용자 결정 대기 |
+| HQ-310 RES-004·ADR-0008 | 다음 | M4 전제 |
 | HQ-114 Gap 증분 검사 | Backlog (보류) | 정상 상태 Gap 감지가 충분히 빠름 |
 | HQ-005 Claude Code 설정 | Backlog | 설정 변경 승인 필요 |
 
@@ -22,6 +23,7 @@
 2. HQ-005(프로젝트 `.claude/settings.json`, subagent 정의) 도입 여부
 3. PR #4에서 물은 결정: `agent.completed → idle` 매핑(domain-model N4), 세션 내 시계 역행 시 시각 우선(event-schema N8), `apps/api`의 `@agent-hq/simulator` devDependency — 머지로 현재 방식 수용으로 간주, 이의가 있으면 새 Task
 4. M2(HQ-211): 실제 세션 관찰의 사후 확인, scratch 파일 삭제 승인, 미관찰 hook 3종(Notification·StopFailure·PostToolUseFailure)을 두고 종료 조건 (2)를 충족으로 볼지. hook 설치 위치는 ADR-0007(프로젝트별 `.claude/settings.local.json`)대로 확정, Bridge 새 의존성은 없음
+5. M3(HQ-309): 실제 Claude Code 세션 1회를 다시 할지, 아니면 E2E 근거 + M2 실세션(HQ-211)으로 종료 조건을 충족으로 볼지. 결정 전까지 M3는 In Progress
 
 ## 4. 인계 사항 (직전 세션 → 다음 세션)
 - **M2 진행**: [M2 파일](../tasks/milestones/M2-local-bridge-claude-code.md). HQ-200~203 Done, HQ-204(PR #19)·HQ-206(PR #21) Done. HQ-207(PR #22) Done. HQ-205(PR #23) Done. HQ-208·209(PR #24)·HQ-210(PR #25) Done. HQ-211(PR #26) Done → **M2 Done**. M3 계획(HQ-300) 리뷰 중.  ADR-0007은 Accepted(2026-11-27). Bridge는 `apps/bridge`(`agent-hq-bridge pair|run|status`).

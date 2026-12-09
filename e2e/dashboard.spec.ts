@@ -480,3 +480,92 @@ test('long log: recent events first, older ones on demand, then live, with nothi
   const added = await simulate(['--scenario', 'single-agent', '--seed', '99'], connection);
   await expect(list).toHaveAttribute('data-total', String(sent + added));
 });
+
+const AGENT_LABEL: Record<string, string> = {
+  connected: '연결됨',
+  working: '작업 중',
+  waiting: '대기',
+  idle: '유휴',
+  failed: '실패',
+  disconnected: '연결 해제',
+  unknown: '알 수 없음',
+};
+
+test('live: an open agent page follows new events without reloading (HQ-309, exit 1)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  await openDashboard(page);
+  const scenario = ['--scenario', 'single-agent', '--seed', '5'];
+  // First part of the run: the agent is mid-work.
+  await simulate([...scenario, '--cut-after', '4'], connection);
+  await agentRow(page, 'main').getByRole('link', { name: 'main' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'main' })).toBeVisible();
+  const state = page.locator('[data-agent-state]');
+  await expect(state).not.toContainText('유휴');
+
+  // The rest of the run arrives while the page stays open (the first part is deduplicated).
+  await simulate(scenario, connection);
+  await expect(state).toContainText('유휴');
+  const id = decodeURIComponent(page.url().split('/agents/')[1] ?? '');
+  const { toolCalls } = (await (
+    await page.request.get(`${API_PATH}/tool-calls?agentInstanceId=${encodeURIComponent(id)}`)
+  ).json()) as { toolCalls: unknown[] };
+  expect(toolCalls.length).toBeGreaterThan(0);
+  await expect(page.locator('[data-tool-call]')).toHaveCount(toolCalls.length);
+});
+
+test('dashboard = API: every agent and connection state shown equals the Query API (HQ-309, exit 5)', async ({
+  page,
+}) => {
+  const api = await startApi({
+    HEARTBEAT_DEGRADED_MS: '1000',
+    HEARTBEAT_DISCONNECTED_MS: '2000',
+    HEALTH_CHECK_INTERVAL_MS: '500',
+    GAP_GRACE_MS: '1000',
+    GAP_CHECK_INTERVAL_MS: '500',
+  });
+  const connection = await api.register();
+  await openDashboard(page);
+  await simulate(['--scenario', 'delegation', '--seed', '3'], connection);
+  const scenario = ['--scenario', 'failure-gap', '--seed', '4'];
+  const total = await scenarioLength(scenario);
+  await simulate([...scenario, '--cut-after', String(total - 1)], connection);
+  await api.heartbeat(connection);
+  // Let connection loss and gap detection settle, then compare at one moment.
+  await expect(connectionSection(page)).toContainText('⏏ 끊김', { timeout: 15_000 });
+  await expect(timelineItems(page).filter({ hasText: 'event.gap.detected' }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(1500);
+
+  const { agents } = (await (await page.request.get(`${API_PATH}/agents`)).json()) as {
+    agents: { agentInstanceId: string; agentName: string | null; observedStatus: string }[];
+  };
+  const rows = agentRows(page);
+  await expect(rows).toHaveCount(agents.length);
+  for (const agent of agents) {
+    const row = rows.filter({
+      has: page.locator(`a[href="/agents/${encodeURIComponent(agent.agentInstanceId)}"]`),
+    });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('td').nth(1)).toContainText(
+      AGENT_LABEL[agent.observedStatus] ?? agent.observedStatus,
+    );
+  }
+  const { connections } = (await (await page.request.get(`${API_PATH}/connections`)).json()) as {
+    connections: { status: string }[];
+  };
+  expect(connections.map((c) => c.status)).toEqual(['disconnected']);
+
+  // The agent page shows the same state as the agent detail API.
+  const target = agents.find((a) => a.observedStatus === 'unknown') ?? agents[0]!;
+  await page.goto(`/agents/${encodeURIComponent(target.agentInstanceId)}`);
+  const detail = (await (
+    await page.request.get(`${API_PATH}/agents/${encodeURIComponent(target.agentInstanceId)}`)
+  ).json()) as { agent: { observedStatus: string }; children: unknown[] };
+  await expect(page.locator('[data-agent-state]')).toContainText(
+    AGENT_LABEL[detail.agent.observedStatus] ?? detail.agent.observedStatus,
+  );
+});

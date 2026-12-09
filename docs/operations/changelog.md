@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-309 M3 종료 점검 (PR)
+- [Added] E2E: 열린 Agent 페이지 실시간 반영, 화면 상태 = Query API. 종료 조건별 근거 표(M3 파일). 실세션은 사용자 결정 대기
+
 ## 2026-12-10 — HQ-308 최근 N건·가상화 (PR)
 - [Changed] Dashboard Timeline이 최근 200건부터 시작하고 `headCursor`부터 실시간 수신, "이전 더 보기", 긴 목록 가상화. 10만 건 첫 표시 3.8~16.3 s → 0.15~0.39 s. TD-010 Closed
 
