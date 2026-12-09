@@ -1,5 +1,5 @@
 import { chmodSync, lstatSync, mkdirSync, realpathSync, type Stats } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, relative } from 'node:path';
 
 /**
  * Bridge home and its security checks (ADR-0007 §2). Everything the Bridge keeps lives
@@ -34,7 +34,10 @@ const STICKY = 0o1000;
 
 /** `AGENT_HQ_BRIDGE_HOME` (absolute) or `~/.agent-hq/bridge`. */
 export function bridgePaths(env: NodeJS.ProcessEnv, userHome: string): BridgePaths {
-  const custom = env['AGENT_HQ_BRIDGE_HOME']?.trim();
+  const raw = env['AGENT_HQ_BRIDGE_HOME']?.trim();
+  // `normalize` drops a trailing `/` (and `.`/`..`), so the last component checked for a
+  // symlink is the directory itself, not an empty name after the slash.
+  const custom = raw === undefined || raw === '' ? raw : normalize(raw).replace(/(.)\/+$/, '$1');
   if (custom !== undefined && custom !== '' && !isAbsolute(custom)) {
     throw new Error('AGENT_HQ_BRIDGE_HOME must be an absolute path');
   }

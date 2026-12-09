@@ -14,6 +14,13 @@ const workspacePackages = [
  * Scoped to @agent-hq/* only; third-party resolution is untouched.
  */
 export const workspaceAliases = [
+  // Subpath exports first: aliases match by prefix.
+  {
+    find: '@agent-hq/adapter-claude-code/allowlist',
+    replacement: fileURLToPath(
+      new URL('./packages/adapter-claude-code/src/allowlist.ts', import.meta.url),
+    ),
+  },
   ...workspacePackages.map((name) => ({
     find: `@agent-hq/${name}`,
     replacement: fileURLToPath(new URL(`./packages/${name}/src/index.ts`, import.meta.url)),

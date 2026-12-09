@@ -549,6 +549,40 @@ export function mapDropped(
 }
 
 /**
+ * Events the Bridge had to quarantine (HQ refused them for good, ADR-0007 §5): a source-side
+ * gap per contiguous range of their sequences, so the loss shows even at the end of a session.
+ */
+export function mapQuarantined(
+  state: AdapterState,
+  quarantined: { sessionId: string; fromSequence: number; toSequence: number; occurredAt: string },
+): MapResult {
+  const { sessionId, fromSequence, toSequence, occurredAt } = quarantined;
+  const valid =
+    isIdToken(sessionId) &&
+    Number.isInteger(fromSequence) &&
+    Number.isInteger(toSequence) &&
+    fromSequence >= 0 &&
+    toSequence >= fromSequence &&
+    isTimestamp(occurredAt);
+  if (!valid)
+    return { state, events: [], ignored: [{ reason: 'invalid_input', detail: 'quarantined' }] };
+  if (own(state, sessionId) === undefined) {
+    return { state, events: [], ignored: [{ reason: 'unknown_session', detail: 'quarantined' }] };
+  }
+  const { next, session } = withSession(state, sessionId);
+  const b = new Builder(sessionId, session);
+  const count = toSequence - fromSequence + 1;
+  b.emit(
+    'event.gap.detected',
+    mainAgentId(sessionId),
+    { reason: `bridge_quarantined: ${count} event(s)`, fromSequence, toSequence },
+    occurredAt,
+    'quarantined:#seq',
+  );
+  return { state: next, events: b.events, ignored: b.ignored };
+}
+
+/**
  * Compacts sessions that ended more than `retainMs` ago: open calls and the finished list
  * are dropped, but the sequence and subagent run counters stay, so a resumed session never
  * reuses an idempotency key.

@@ -7,6 +7,7 @@ import {
   mainAgentId,
   mapDropped,
   mapHook,
+  mapQuarantined,
   pruneSessions,
   type AdapterState,
   type MapResult,
@@ -598,6 +599,34 @@ describe('dropped signals — input checks', () => {
         [],
       );
     }
+  });
+});
+
+describe('mapQuarantined (ADR-0007 §5)', () => {
+  it('records a source-side gap with the quarantined range and its own sequence', () => {
+    const { state } = run([hook('SessionStart'), hook('Stop')]);
+    const { events } = mapQuarantined(state, {
+      sessionId: SESSION,
+      fromSequence: 1,
+      toSequence: 1,
+      occurredAt: at(3),
+    });
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: 'event.gap.detected',
+        sequence: 2,
+        payload: { reason: 'bridge_quarantined: 1 event(s)', fromSequence: 1, toSequence: 1 },
+      }),
+    ]);
+  });
+
+  it('rejects an invalid range and an unknown session', () => {
+    const { state } = run([hook('SessionStart')]);
+    const bad = { sessionId: SESSION, fromSequence: 3, toSequence: 1, occurredAt: at(1) };
+    expect(mapQuarantined(state, bad).events).toEqual([]);
+    expect(mapQuarantined(state, { ...bad, sessionId: 'nobody', fromSequence: 0 }).ignored).toEqual(
+      [{ reason: 'unknown_session', detail: 'quarantined' }],
+    );
   });
 });
 

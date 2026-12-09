@@ -8,6 +8,7 @@ export {
   mainAgentId,
   mapDropped,
   mapHook,
+  mapQuarantined,
   pruneSessions,
   RUNTIME,
 } from './map.js';

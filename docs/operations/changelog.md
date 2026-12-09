@@ -4,6 +4,10 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-11-29 — HQ-204 Bridge outbox·전송 (PR)
+- [Added] `apps/bridge`: spool(allowlist·근사 상한·dropped.log), JSONL outbox(줄 단위 상태·재시작 복구), 직렬 processor, sender(배치·응답별 처리·격리 → Source Gap), `run`이 heartbeat와 함께 전송
+- [Added] adapter `mapQuarantined`. PR #17 CodeRabbit Minor 6건 반영
+
 ## 2026-11-27 (6) — NFR-002a 확정
 - [Changed] NFR-002a 목표 수치 Confirmed(사용자): Workspace당 50 events/s 기준, 8개 지표 (requirements, RES-005 §3)
 

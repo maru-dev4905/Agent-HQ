@@ -1,8 +1,16 @@
 import { parseArgs } from 'node:util';
 import { heartbeat, parseApiUrl, register } from './api.js';
-import { readCredentials, removeStaleCredentialTmp, writeCredentials } from './credentials.js';
+import {
+  readCredentials,
+  removeStaleCredentialTmp,
+  writeCredentials,
+  type Credentials,
+} from './credentials.js';
 import { DEFAULT_HEARTBEAT, HeartbeatLoop, type HeartbeatState } from './heartbeat.js';
-import { bridgePaths, checkHome, ensureHome, InsecurePathError } from './home.js';
+import { bridgePaths, checkHome, ensureHome, InsecurePathError, type BridgePaths } from './home.js';
+import { acquireRunLock, quarantinedCount, runPipeline } from './runtime.js';
+import type { SendOutcome } from './sender.js';
+import { Outbox } from './outbox.js';
 
 export const DEFAULT_API_URL = 'http://127.0.0.1:4000';
 
@@ -29,6 +37,27 @@ export interface CliIo {
   clearTimer?: (timer: unknown) => void;
   random?: () => number;
   heartbeatIntervalMs?: number;
+  /** How often an idle Bridge looks at the spool (default 500 ms). */
+  pollMs?: number;
+}
+
+/** Human-readable sending state. Never includes the token or an event value. */
+export function describeSend(outcome: SendOutcome): string {
+  switch (outcome.kind) {
+    case 'wait':
+      return `sending paused (${outcome.reason}); retrying in ${Math.round(outcome.ms / 1000)} s`;
+    case 'config_error':
+      return 'HQ refused events (Host/Origin not allowed): check the --api address; retrying slowly';
+    case 'quarantined':
+      return `set aside ${outcome.count} event(s) HQ refused (${outcome.code}); see \`agent-hq-bridge status\``;
+    case 'split':
+      return 'HQ refused a batch; retrying in smaller batches';
+    case 'unauthorized':
+      return describe({ kind: 'unauthorized' });
+    case 'idle':
+    case 'sent':
+      return 'sending';
+  }
 }
 
 /** Human-readable heartbeat state. Never includes the token. */
@@ -103,14 +132,63 @@ async function run(io: CliIo): Promise<void> {
   removeStaleCredentialTmp(paths);
   const credentials = readCredentials(paths, io.euid);
   if (credentials === null) throw new Error('not paired: run `agent-hq-bridge pair` first');
+  const release = acquireRunLock(paths, process.pid);
+  try {
+    await runLocked(io, paths, credentials);
+  } finally {
+    release();
+  }
+}
+
+async function runLocked(io: CliIo, paths: BridgePaths, credentials: Credentials): Promise<void> {
   io.stdout(`connection ${credentials.connectionId} → ${credentials.apiUrl}\n`);
+
+  // One controller stops both loops: the user's signal, or a refused token in either.
+  const halt = new AbortController();
+  io.stopSignal.addEventListener('abort', () => halt.abort(), { once: true });
+  if (io.stopSignal.aborted) halt.abort();
 
   let last = '';
   let unauthorized = false;
+  let lastSend = '';
+  const pipeline = runPipeline({
+    paths,
+    credentials,
+    euid: io.euid,
+    fetch: io.fetch,
+    now: io.now,
+    random: io.random ?? Math.random,
+    stopSignal: halt.signal,
+    ...(io.pollMs === undefined ? {} : { pollMs: io.pollMs }),
+    report: (outcome) => {
+      if (halt.signal.aborted) return;
+      const line = describeSend(outcome);
+      if (line !== lastSend) io.stdout(`${line}\n`);
+      lastSend = line;
+    },
+    onError: (error) => {
+      // Names only: a file path or an errno code, never event content.
+      const name = error instanceof Error ? error.name : 'Error';
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      io.stdout(
+        `sending paused after an unexpected error (${name}${code === '' ? '' : ` ${code}`}); retrying\n`,
+      );
+    },
+  })
+    .then((result) => {
+      if (result === 'unauthorized') {
+        unauthorized = true;
+        if (last !== 'unauthorized') io.stdout(`${describe({ kind: 'unauthorized' })}\n`);
+        last = 'unauthorized';
+      }
+    })
+    // Whatever ends the pipeline (even an error at start-up) also ends the heartbeat: a Bridge
+    // that reports "connected" while delivering nothing must not linger.
+    .finally(() => halt.abort());
   const done = new Promise<void>((resolve) => {
     const loop = new HeartbeatLoop({
       send: async () => {
-        const result = await heartbeat(io.fetch, credentials, io.stopSignal);
+        const result = await heartbeat(io.fetch, credentials, halt.signal);
         // The connection no longer exists: same remedy as a revoked token.
         return result.kind === 'rejected' && result.status === 404
           ? { kind: 'unauthorized' }
@@ -122,7 +200,7 @@ async function run(io: CliIo): Promise<void> {
         last = state.kind;
         if (state.kind === 'unauthorized') {
           unauthorized = true;
-          resolve();
+          halt.abort();
         }
       },
       intervalMs: io.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT.intervalMs,
@@ -132,7 +210,7 @@ async function run(io: CliIo): Promise<void> {
       setTimer: io.setTimer ?? ((fn, ms) => setTimeout(fn, ms)),
       clearTimer: io.clearTimer ?? ((t) => clearTimeout(t as NodeJS.Timeout)),
     });
-    io.stopSignal.addEventListener(
+    halt.signal.addEventListener(
       'abort',
       () => {
         loop.stop();
@@ -140,10 +218,10 @@ async function run(io: CliIo): Promise<void> {
       },
       { once: true },
     );
-    if (io.stopSignal.aborted) resolve();
+    if (halt.signal.aborted) resolve();
     else loop.start();
   });
-  await done;
+  await Promise.all([done, pipeline]);
   if (unauthorized) throw new Error('stopped: pair again to continue');
 }
 
@@ -163,6 +241,16 @@ function status(io: CliIo): void {
       ? 'pairing: not paired\n'
       : `pairing: connection ${credentials.connectionId} → ${credentials.apiUrl} (token expires ${credentials.tokenExpiresAt})\n`,
   );
+  if (credentials !== null) {
+    // Read-only: `run` may be appending to the same files right now.
+    const outbox = Outbox.open(paths, io.euid, { readOnly: true });
+    io.stdout(`outbox: ${outbox.peek().length} event(s) waiting\n`);
+    const unknown = outbox.state().droppedUnknownSession ?? 0;
+    if (unknown > 0) {
+      io.stdout(`lost before first signal: ${unknown} hook signal(s) of sessions HQ never saw\n`);
+    }
+    io.stdout(`quarantined: ${quarantinedCount(paths)} event(s) refused by HQ (last 30 days)\n`);
+  }
 }
 
 export async function runCli(argv: string[], io: CliIo): Promise<void> {

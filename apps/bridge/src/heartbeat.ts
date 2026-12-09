@@ -24,6 +24,8 @@ export interface HeartbeatDeps {
   clearTimer: (timer: unknown) => void;
 }
 
+export const MAX_RETRY_AFTER_MS = 3_600_000;
+
 export const DEFAULT_HEARTBEAT = { intervalMs: 15_000, maxBackoffMs: 60_000 } as const;
 
 /** Full jitter: a uniform delay in [0, min(max, base·2^attempt)], at least 1 s. */
@@ -90,7 +92,8 @@ export class HeartbeatLoop {
       case 'rejected': {
         const delay =
           result.kind === 'retry' && result.retryAfterMs !== undefined
-            ? Math.max(1000, Math.min(result.retryAfterMs, this.deps.maxBackoffMs))
+            ? // The server's own wait wins over our backoff cap (bounded at an hour for sanity).
+              Math.max(1000, Math.min(result.retryAfterMs, MAX_RETRY_AFTER_MS))
             : backoffMs(this.failures, this.deps.maxBackoffMs, this.deps.random);
         this.failures += 1;
         const reason = result.kind === 'retry' ? result.reason : `HTTP ${result.status}`;

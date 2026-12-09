@@ -44,6 +44,10 @@ beforeAll(async () => {
     ...process.env,
     DATABASE_URL: databaseUrl,
     HEALTH_CHECK_INTERVAL_MS: '0',
+    // The silence test advances the clock past these; fixed here, not taken from .env.
+    HEARTBEAT_DEGRADED_MS: '30000',
+    HEARTBEAT_DISCONNECTED_MS: '90000',
+    CONNECTION_TOKEN_TTL_DAYS: '30',
     OUTBOX_POLL_INTERVAL_MS: '0',
     GAP_CHECK_INTERVAL_MS: '0',
   });
