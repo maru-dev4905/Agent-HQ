@@ -2,7 +2,7 @@
 
 > 목표: 사용자가 평소처럼 Claude Code를 쓰는 동안, 지원되는 hook 신호를 Local Bridge가 공통 Event로 바꿔 HQ에 보내고 Dashboard에서 관찰한다.
 > 종료 조건 (명세서 Phase 2): (1) 연결·해제 확인 (2) 지원 hook Event 수신 (3) Agent·Session 식별 (4) Tool Event 매핑 (5) 재연결 때 중복·누락 처리 (6) 지원하지 않는 Capability를 정확히 표시 (7) Secret이 로그·Event에 노출되지 않음
-> 상태: **HQ-211 PR이 머지되면 Done**(2026-12-09 검증). 종료 조건 확인(RES-002 §9):
+> 상태: **Done (2026-12-09, HQ-211 PR #26 머지)**. 종료 조건 확인(RES-002 §9):
 > - (1) 연결·해제: pair·heartbeat·SessionStart·SessionEnd 확인. 한계: SIGKILL로 끝난 세션은 SessionEnd가 없어 Stale로만 드러난다(TD-012)
 > - (2) 지원 hook 수신: 13종 중 10종 실측. Notification·StopFailure·PostToolUseFailure는 테스트로만 확인했다 → 이대로 충족으로 볼지는 사용자 확인 대상
 > - (3) Agent·Session 식별: `main:<session>`, subagent와 부모 관계
@@ -412,7 +412,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - 표시 범위: features·controls·버전. `modes`·`events`는 표시하지 않는다(M3에서 필요하면 추가)
 
 ### HQ-211 — 실제 Claude Code 세션 관찰 검증
-- Status: In Review (2026-12-09) · Risk: 3 (관찰 대상 Agent에 hook 설치, Secret 검증) · Role: QA → Reviewer(보안)
+- Status: Done (2026-12-09, PR #26) · Risk: 3 (관찰 대상 Agent에 hook 설치, Secret 검증) · Role: QA → Reviewer(보안)
 - Objective: scratch 프로젝트의 실제 Claude Code 세션을 Bridge로 관찰해 M2 종료 조건을 확인한다.
 - Background: M2 종료 조건 (1)~(7), adapter-spec §6 "버전별 계약 테스트"
 - Scope: scratch 프로젝트(저장소 밖)에 HQ-207로 hook 설치 → 세션 시작, 프롬프트, Tool(성공·실패·거부), subagent, 종료(정상·SIGTERM·SIGKILL), Bridge 재시작·API 재시작 중 작업 → Dashboard 확인. Secret 비노출 검사(표식 Secret 문자열을 프롬프트·파일에 넣고 DB·API 로그·Bridge 파일 검색). 실제 입력과 HQ-202 픽스처의 차이 기록, Claude Code 버전 기록. 결과를 RES-002 후속 절(또는 새 RES)로 남기고 수집 파일 삭제 기록
@@ -429,7 +429,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - 동의: 2026-12-09 사용자의 자율 진행 승인("승인받지 않고 그대로 쭉 진행")을 실제 세션 관찰 동의와 scratch hook 설정 승인으로 해석해 진행했다(CLAUDE.md §6의 건별 승인 원칙과 다를 수 있어 **사후 확인 요청**). scratch 프로젝트와 합성 프롬프트만 썼고, 이 저장소의 개발 세션은 관찰하지 않았다.
 - Execution Log:
   #### Run 2026-12-09-6
-  - agent_id: claude-code:main (QA) · status: In Review
+  - agent_id: claude-code:main (QA) · status: succeeded
   - result: RES-002 §9. 실제 세션 5개로 종료 조건 (1)~(7)을 확인했다.
     - SIGKILL 세션은 Stale로만 드러난다 → TD-012
     - 발견해서 고친 것: Bridge 시작 때 HQ가 꺼져 있으면 Capability 보고가 재시작 전까지 다시 시도되지 않던 문제 → heartbeat가 다시 연결되면 보고(`apps/bridge/src/cli.ts`, 단위 테스트)

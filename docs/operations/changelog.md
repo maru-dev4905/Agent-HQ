@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (8) — M2 종료, M3 계획 (HQ-300, PR)
+- [Changed] M2 Done(HQ-211 PR #26). `docs/tasks/milestones/M3-operations-dashboard.md`: HQ-300~310(계약 HQ-301 먼저), Phase 3 항목·종료 조건 대응표. task-protocol DoD에서 CodeRabbit 제거
+
 ## 2026-12-09 (7) — HQ-211 실제 세션 검증, M2 종료 (PR)
 - [Added] RES-002 §9: 실제 Claude Code 세션 5개로 M2 종료 조건 (1)~(7) 확인. ppid = Claude PID 확인, SIGKILL은 Stale로만(TD-012)
 - [Fixed] Bridge 시작 때 HQ가 꺼져 있으면 Capability가 재시작까지 보고되지 않던 문제(재연결 시 보고)
