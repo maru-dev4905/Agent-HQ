@@ -8,12 +8,12 @@
 - 단계: **M2 / Phase 2 Local Bridge & Claude Code Adapter — In Progress** (계획 단계). M1 Done(2026-11-27), M0 완료(HQ-005는 Backlog)
 - 완료: HQ-101 Event 계약, HQ-104 Event Store, HQ-102 시뮬레이터(PR #2), HQ-103 Connection 인증(PR #3), HQ-106 Projector(PR #4), HQ-105 Ingestion API(PR #5), HQ-107 Query API + SSE(PR #6), HQ-108 Gap·Unknown·Stale(PR #7), HQ-109 Dashboard v0(PR #8), HQ-110 Claude Code 신호 조사(PR #9), HQ-006 리뷰 흐름 조정(PR #10), HQ-112 부하 측정(PR #11), HQ-113 쓰기 경로 최적화(PR #12), HQ-111 E2E(PR #13), HQ-200 M2 계획(PR #14), HQ-201 ADR-0007(PR #15, Accepted), HQ-202 Adapter 매핑(PR #16). 진행 중: HQ-203 Bridge pairing
 - Gate: CI가 PR마다 `verify`·`integration` 실행. main 보호: 필수 check는 CI 2개(HQ-006부터 승인 필수 없음)
-- Git: Task마다 브랜치 → 로컬 리뷰 → PR(`risk:*` 라벨) → CodeRabbit(위험도 2~3만) → 사용자 머지 ([review-protocol §6](../agents/review-protocol.md#6-작업--머지-흐름-2026-11-23-사용자-결정-hq-004))
+- Git: Task마다 브랜치 → 로컬 독립 리뷰 → PR(`risk:*` 라벨) → CI 통과 → 머지. CodeRabbit은 2026-12-09부터 미사용. 2026-12-09 자율 진행 승인으로 Agent가 CI·리뷰 후 직접 머지 ([review-protocol §6](../agents/review-protocol.md#6-작업--머지-흐름-2026-11-23-사용자-결정-hq-004))
 
 ## 2. 진행 중 / 대기
 | Task | 상태 | 비고 |
 |---|---|---|
-| HQ-204 Bridge outbox·전송 | In Review | 브랜치 `hq-204-bridge-outbox`, risk:3 |
+| HQ-206 hook 수집 명령 | In Progress | 다음 작업 |
 | HQ-114 Gap 증분 검사 | Backlog (보류) | 정상 상태 Gap 감지가 충분히 빠름 |
 | HQ-005 Claude Code 설정 | Backlog | 설정 변경 승인 필요 |
 
@@ -26,8 +26,8 @@
 ## 4. 인계 사항 (직전 세션 → 다음 세션)
 - **M2 진행**: [M2 파일](../tasks/milestones/M2-local-bridge-claude-code.md). HQ-200~203 Done, HQ-204(Outbox·전송) 리뷰 중 → 다음 HQ-206(hook 명령, `writeSpoolEntry`를 씀). HQ-205·HQ-208은 병행 가능. ADR-0007은 Accepted(2026-11-27). Bridge는 `apps/bridge`(`agent-hq-bridge pair|run|status`).
 - main은 보호되어 직접 push할 수 없다. 모든 변경은 Task 브랜치와 PR로 들어간다. 머지는 사용자만 한다.
-- 머지 흐름(HQ-006): PR에 `risk:0`~`risk:3` 라벨. 로컬 독립 리뷰 필수(위험도 0은 자가 점검), CodeRabbit은 위험도 2~3만 `@coderabbitai review`로 요청(자동 리뷰 꺼짐, 사용량 한도 주의). main 보호는 CI 필수만.
-- 이제부터 작업 흐름은 [review-protocol §6](../agents/review-protocol.md#6-작업--머지-흐름-2026-11-23-사용자-결정-hq-004)을 따른다 (Task 브랜치 → 로컬 리뷰 → PR + `risk:*` 라벨 → CodeRabbit(위험도 2~3만) → 사용자 머지).
+- 머지 흐름(HQ-006): PR에 `risk:0`~`risk:3` 라벨. 로컬 독립 리뷰 필수(위험도 0은 자가 점검), CodeRabbit은 쓰지 않는다(2026-12-09). main 보호는 CI 필수만.
+- 이제부터 작업 흐름은 [review-protocol §6](../agents/review-protocol.md#6-작업--머지-흐름-2026-11-23-사용자-결정-hq-004)을 따른다 (Task 브랜치 → 로컬 리뷰 → PR + `risk:*` 라벨 → CI → 머지).
 - dev DB를 초기화(`prisma migrate reset`)해야 하는 상황이 오면 사용자 승인을 받는다. Prisma도 Agent 실행 시 이를 거부한다.
 - **Node 26 필요**: 저장소에서 `nvm use`. Agent 셸은 nvm 기본값(24)이 잡히므로 `PATH="$HOME/.nvm/versions/node/v26.13.1/bin:$PATH"`를 앞에 붙인다.
 - 로컬 인프라: `pnpm infra:up` (Docker Desktop이 실행 중이어야 한다). 컨테이너 `agent-hq-postgres-1`, `agent-hq-redis-1`.

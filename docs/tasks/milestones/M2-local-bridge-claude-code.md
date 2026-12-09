@@ -157,7 +157,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - verification(수정 후): 단위 29개(`apps/bridge`), `pnpm verify`(단위 260), `pnpm test:integration`(77, Bridge 5: 1회 등록·재사용/만료 코드 거부, heartbeat → connected·침묵 → disconnected·unknown, 정상 상태는 한 번만 출력, 만료 → 정지, 폐기 → 정지·재등록 안내)
 
 ### HQ-204 — Local Bridge: Outbox·전송·재연결
-- Status: In Review (2026-11-29) · Risk: 3 (Event 유실·중복 경로) · Role: Worker → Reviewer
+- Status: Done (2026-12-09, PR #19) · Risk: 3 (Event 유실·중복 경로) · Role: Worker → Reviewer
 - Objective: outbox에 들어간 Event를 Bridge·API 재시작에도 잃지 않고, 한 번씩(멱등) 보낸다.
 - Background: architecture §5 재연결, RES-002 §5.3, ADR-0007 4·6·7
 - Scope: 영속 outbox, 세션별 `sequence`, 배치 전송, 지수 백오프 + jitter, `Retry-After`, 전송 완료 표시와 정리
@@ -178,7 +178,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - 변경 파일: `apps/api/test/bridge-outbox.int.test.ts`, `vitest.shared.ts`(allowlist 하위 경로 별칭).
 - Execution Log:
   #### Run 2026-11-29-1
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - `spool.ts`: allowlist 뒤 `O_EXCL` tmp + rename, 항목 4 KiB·개수 10,000 근사 상한, 초과·실패 시 `dropped.log`(세션 키 해시, `O_APPEND`, 1 MiB), 읽기는 `O_NOFOLLOW`+`fstat`+크기 검사
     - `outbox.ts`: JSONL 세그먼트(1 MiB, 첫 줄 checkpoint). 줄마다 spoolId·Event·상태. 잘린 마지막 줄은 잘라냄. cursor 파일. 최신 세그먼트는 보존

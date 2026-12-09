@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 — 리뷰 흐름: CodeRabbit 미사용
+- [Changed] 사용자 결정: CodeRabbit을 쓰지 않는다. 머지 조건은 CI + 로컬 독립 리뷰 (CLAUDE.md §6, review-protocol §6, quality-gates §3). HQ-204 Done(PR #19)
+
 ## 2026-11-29 — HQ-204 Bridge outbox·전송 (PR)
 - [Added] `apps/bridge`: spool(allowlist·근사 상한·dropped.log), JSONL outbox(줄 단위 상태·재시작 복구), 직렬 processor, sender(배치·응답별 처리·격리 → Source Gap), `run`이 heartbeat와 함께 전송
 - [Added] adapter `mapQuarantined`. PR #17 CodeRabbit Minor 6건 반영
