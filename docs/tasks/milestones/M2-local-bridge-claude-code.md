@@ -322,7 +322,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - 남김(기록): `CLAUDE_CONFIG_DIR`로 사용자 설정 위치를 바꾼 경우의 보호(동작 Unknown), node 경로가 사라지면 hook이 실행되지 않음(TD-011에 추가), 빈 `hooks: {}`는 제거 후 남지 않음(의미 동일)
 
 ### HQ-208 — Capability 계약
-- Status: In Review (2026-12-09) · Risk: 3 (API 계약) · Role: Architect → Reviewer
+- Status: Done (2026-12-09, PR #24) · Risk: 3 (API 계약) · Role: Architect → Reviewer
 - Objective: Connection의 Capability Snapshot 형태와 전달 경로를 계약으로 정한다.
 - Background: adapter-spec §4("UI는 실제 연결의 Capability Snapshot을 사용"), 제품 원칙 "지원하지 않는 기능을 지원하는 것처럼 표현하지 않는다"
 - Scope: Snapshot 스키마(Runtime·Adapter 버전 포함 — adapter-spec §4 "Runtime 버전에 따라 달라질 수 있다"), 전달 경로(등록 요청 필드 또는 별도 보고 API) 결정, `ConnectionView` 필드(미선언 = 알 수 없음), architecture N6·N7 갱신
@@ -338,7 +338,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - 범위 변경: `ConnectionView` 필드를 추가하면 API 매핑과 저장이 함께 바뀌어야 해서 HQ-209와 한 PR로 묶었다(계약과 구현이 한 PR에 섞인 이유).
 
 ### HQ-209 — Capability 저장·조회
-- Status: In Review (2026-12-09) · Risk: 3 (migration) · Role: Worker → Reviewer
+- Status: Done (2026-12-09, PR #24) · Risk: 3 (migration) · Role: Worker → Reviewer
 - Objective: 계약대로 받은 Capability를 저장하고 Query API로 제공한다.
 - Background: HQ-208
 - Scope: migration, 저장소, 등록·보고 경로 처리, `GET /workspaces/:id/connections` 응답, Bridge가 `CLAUDE_CODE_CAPABILITIES`를 보고(HQ-203에서 이관)
@@ -352,7 +352,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Verification: 위험도 3 기준 + G4
 - Execution Log (HQ-208·209 함께):
   #### Run 2026-12-09-4
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - contracts: `capabilitySnapshotSchema`, `reportCapabilitiesRequest/ResponseSchema`, `ConnectionView.capabilities·capabilitiesReportedAt`
     - database: migration `20261209010000_connection_capabilities`(nullable 열 2개 추가, 기존 행 보존), `setCapabilities`, `listConnections` 확장
@@ -374,7 +374,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Files(실제 변경 추가): `apps/bridge/src/{api,cli}.ts`, `apps/api/test/{connections,bridge}.int.test.ts`
 
 ### HQ-210 — Capability 화면 표시
-- Status: Backlog · Risk: 2 · Role: Worker → Reviewer
+- Status: In Review (2026-12-09) · Risk: 2 · Role: Worker → Reviewer
 - Objective: Dashboard Connection 영역에 Capability를 항목별 지원/미지원/알 수 없음으로 보여 주고, 제어 기능은 "지원 안 함"으로 표시한다.
 - Background: HQ-208·HQ-209, adapter-spec §10 Unsupported control
 - Scope: Connection 컴포넌트, 상태 문구(아이콘 + 텍스트), E2E 확인 추가
@@ -383,9 +383,26 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Dependencies: HQ-209
 - Files Expected to Change: `apps/web/app/components/connections.tsx`, `apps/web/lib/status.ts`, `apps/web/app/components/render.test.tsx`, `e2e/dashboard.spec.ts`
 - Acceptance Criteria:
-  - [ ] 시뮬레이터 Connection은 "알 수 없음", Capability를 선언한 Connection은 항목별로 보인다(G5)
-  - [ ] 제어(pause·resume·cancel)는 지원하는 것처럼 보이는 요소 없이 "지원 안 함"으로 표시된다
+  - [x] 시뮬레이터 Connection은 "알 수 없음", Capability를 선언한 Connection은 항목별로 보인다(G5)
+  - [x] 제어(pause·resume·cancel)는 지원하는 것처럼 보이는 요소 없이 "지원 안 함"으로 표시된다
 - Verification: 위험도 2 기준 + G5
+- Execution Log:
+  #### Run 2026-12-09-5
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result: Connection 영역에 Capability 표시
+    - 미선언: `알 수 없음 (선언 안 함)`
+    - 관찰 7개 항목: `✔ 지원` / `✖ 지원 안 함`
+    - 제어 3개: `✖ 지원 안 함` / `◐ 조건부` / `✔ 지원`. 텍스트만 표시하고 버튼·링크는 없음
+    - adapter·runtime 버전
+  - verification: 렌더 테스트 2개, E2E 1개 추가(선언 snapshot 표시), 기존 위임 E2E에 시뮬레이터의 `알 수 없음` 확인 추가. `pnpm test:e2e` 3개 통과(2026-12-09)
+  - Files(추가): `e2e/harness.ts`(`declareCapabilities`), `apps/web/app/globals.css`
+  - 로컬 리뷰: Approve (Minor 3, Nit 3) → 반영:
+    - Adapter가 지원한다고 선언한 제어도 `Adapter 지원 · HQ 제어 없음`으로 표시(M5 전에는 HQ가 제어할 수 없음)
+    - 소스가 보낸 버전 문자열 XSS 테스트
+    - 버전 줄을 `join`으로 잇고 줄바꿈 허용
+    - 계약 키 타입 사용(캐스트 제거)
+    - 라벨 통일(`Capability · 관찰/제어`)
+  - 표시 범위: features·controls·버전. `modes`·`events`는 표시하지 않는다(M3에서 필요하면 추가)
 
 ### HQ-211 — 실제 Claude Code 세션 관찰 검증
 - Status: Backlog · Risk: 3 (관찰 대상 Agent에 hook 설치, Secret 검증) · Role: QA → Reviewer(보안)

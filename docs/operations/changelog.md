@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (6) — HQ-210 Capability 화면 (PR)
+- [Added] Dashboard Connection 영역에 Capability 표시(미선언 = 알 수 없음, 항목별 지원/지원 안 함, 제어는 텍스트만). E2E 확인 추가
+
 ## 2026-12-09 (5) — HQ-208·209 Capability 계약·저장 (PR)
 - [Added] `PUT /connections/:id/capabilities`, `CapabilitySnapshot` 계약, `ConnectionView.capabilities`(미선언 null), migration `connection_capabilities`, Bridge가 `run` 시작 때 보고 (architecture N7a)
 

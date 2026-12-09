@@ -100,6 +100,17 @@ td {
 .plain li {
   padding: 4px 0;
 }
+.caps {
+  margin: 2px 0 0 4px;
+  font-size: 12px;
+}
+.cap {
+  margin-right: 8px;
+  white-space: nowrap;
+}
+.versions {
+  overflow-wrap: anywhere;
+}
 .timeline {
   list-style: none;
   padding: 0;

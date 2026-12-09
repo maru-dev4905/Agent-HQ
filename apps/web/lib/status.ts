@@ -1,3 +1,5 @@
+import type { CapabilitySnapshot } from '@agent-hq/contracts';
+
 /**
  * Status presentation: every status has an icon AND a text label, so state is never told
  * by colour alone (HQ-109 AC, NFR-010). `tone` only adds colour on top.
@@ -71,4 +73,47 @@ export function unknownReason(agent: {
     return '이벤트 누락 구간 이후 상태를 알 수 없음';
   if (agent.rawStatus !== null) return `알 수 없는 원본 상태: ${agent.rawStatus}`;
   return '상태를 알려 주는 이벤트를 아직 받지 못함';
+}
+
+/**
+ * Capability presentation (HQ-210). Every item says "supported" or "not supported" in words;
+ * a connection that never declared anything is "unknown", never assumed capable.
+ */
+type Features = CapabilitySnapshot['features'];
+type Controls = CapabilitySnapshot['controls'];
+
+export const CAPABILITY_FEATURES: [key: keyof Features, label: string][] = [
+  ['subagents', 'Subagent'],
+  ['toolEvents', 'Tool 이벤트'],
+  ['messageEvents', '메시지'],
+  ['tokenUsage', '토큰 사용량'],
+  ['artifacts', '산출물'],
+  ['replay', '재전송'],
+  ['reconciliation', '대조'],
+];
+export const CAPABILITY_CONTROLS: [key: keyof Controls, label: string][] = [
+  ['pause', '일시정지'],
+  ['resume', '재개'],
+  ['cancel', '취소'],
+];
+
+export const SUPPORTED_LOOK: StatusLook = { icon: '✔', label: '지원', tone: 'ok' };
+export const UNSUPPORTED_LOOK: StatusLook = { icon: '✖', label: '지원 안 함', tone: 'off' };
+export const UNDECLARED_LOOK: StatusLook = {
+  icon: '?',
+  label: '알 수 없음 (선언 안 함)',
+  tone: 'unknown',
+};
+
+/**
+ * A control the adapter supports is still not something HQ can do before M5 (control is not
+ * implemented): it must never read as an available action.
+ */
+export function controlLook(value: Controls[keyof Controls]): StatusLook {
+  if (value === 'supported')
+    return { icon: '◐', label: 'Adapter 지원 · HQ 제어 없음', tone: 'wait' };
+  if (value === 'conditional') {
+    return { icon: '◐', label: 'Adapter 조건부 · HQ 제어 없음', tone: 'wait' };
+  }
+  return UNSUPPORTED_LOOK;
 }
