@@ -1,3 +1,4 @@
+import { capabilitySnapshotSchema } from '@agent-hq/contracts';
 import type {
   AgentView,
   ConnectionView as ConnectionViewDto,
@@ -41,6 +42,14 @@ export function connectionView(row: ConnectionView): ConnectionViewDto {
     tokenExpiresAt: row.tokenExpiresAt.toISOString(),
     revokedAt: row.revokedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+    // Re-validated on the way out: a row that no longer matches the contract (e.g. after a
+    // contract change) is shown as "not declared" rather than as something it is not.
+    capabilities: (() => {
+      if (row.capabilities === null) return null;
+      const parsed = capabilitySnapshotSchema.safeParse(row.capabilities);
+      return parsed.success ? parsed.data : null;
+    })(),
+    capabilitiesReportedAt: row.capabilitiesReportedAt?.toISOString() ?? null,
   };
 }
 

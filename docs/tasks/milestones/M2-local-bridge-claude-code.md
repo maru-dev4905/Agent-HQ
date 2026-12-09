@@ -226,7 +226,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - 테스트하지 않은 것: append 도중 실패(디스크 가득 참)는 재현하지 않고 코드로만 처리
 
 ### HQ-205 — ADR-0007 결정의 HQ 쪽 반영 (끊김 해제·세션 생존)
-- Status: In Review (2026-12-09) · Risk: 3 (Projection 규칙) · Role: Worker → Reviewer
+- Status: Done (2026-12-09, PR #23) · Risk: 3 (Projection 규칙) · Role: Worker → Reviewer
 - Objective: ADR-0007의 연결 끊김 해제 기준과 세션 생존 판정을 Projection·조회·Dashboard 표시에 반영한다. 결정이 "현행 유지"면 그 근거와 테스트만 남기고 닫는다.
 - Background: RES-002 §6(HQ-108 Open), ADR-0007 8·9, domain-model N5
 - Scope: `projectConnectionLoss`·`shownAgentStatus` 규칙 변경(결정 시), Replay 동일성 유지, 화면 사유 문구
@@ -240,7 +240,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Verification: 위험도 3 기준 + G4
 - Execution Log:
   #### Run 2026-12-09-3
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result: ADR-0007 §8은 "현행 유지"이므로 코드는 바꾸지 않았다. 규칙을 고정하는 통합 테스트를 추가했다.
     - 시나리오: heartbeat가 끊기면 `unknown`이 되고, 재연결만으로는 `unknown`이 유지된다. 끊기기 전 시각(`occurredAt`)의 Event가 flush되어 끊긴 뒤에 수신되면 보고 상태로 표시된다. Replay 결과도 같다.
     - domain-model N5의 Open을 결정으로 바꿨고(세션 생존: Stale, `ppid`는 HQ-211 뒤 결정), 화면 사유 문구(`연결이 끊긴 뒤 소식이 없음`)는 그대로 맞아 수정할 것이 없었다.
@@ -322,7 +322,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - 남김(기록): `CLAUDE_CONFIG_DIR`로 사용자 설정 위치를 바꾼 경우의 보호(동작 Unknown), node 경로가 사라지면 hook이 실행되지 않음(TD-011에 추가), 빈 `hooks: {}`는 제거 후 남지 않음(의미 동일)
 
 ### HQ-208 — Capability 계약
-- Status: Backlog · Risk: 3 (API 계약) · Role: Architect → Reviewer
+- Status: In Review (2026-12-09) · Risk: 3 (API 계약) · Role: Architect → Reviewer
 - Objective: Connection의 Capability Snapshot 형태와 전달 경로를 계약으로 정한다.
 - Background: adapter-spec §4("UI는 실제 연결의 Capability Snapshot을 사용"), 제품 원칙 "지원하지 않는 기능을 지원하는 것처럼 표현하지 않는다"
 - Scope: Snapshot 스키마(Runtime·Adapter 버전 포함 — adapter-spec §4 "Runtime 버전에 따라 달라질 수 있다"), 전달 경로(등록 요청 필드 또는 별도 보고 API) 결정, `ConnectionView` 필드(미선언 = 알 수 없음), architecture N6·N7 갱신
@@ -331,12 +331,14 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Dependencies: HQ-202 Capability 선언
 - Files Expected to Change: `packages/contracts/src/{connections,query}/**`, `docs/foundation/architecture.md` N6·N7
 - Acceptance Criteria:
-  - [ ] 잘못된 Snapshot(모르는 control 값, 타입 오류)이 계약 테스트에서 거부된다
-  - [ ] 미선언과 "전부 미지원"이 계약에서 구분된다
+  - [x] 잘못된 Snapshot(모르는 control 값, 타입 오류)이 계약 테스트에서 거부된다
+  - [x] 미선언과 "전부 미지원"이 계약에서 구분된다
 - Verification: 위험도 3 기준(순수 계약 → 계약 테스트로 G4 대체)
+- 결정: 전달 경로는 별도 `PUT /connections/:id/capabilities`다(등록 이후에도 Bridge 업그레이드로 바뀔 수 있음). 등록 요청에는 넣지 않는다. 계약은 architecture N7a에 있다.
+- 범위 변경: `ConnectionView` 필드를 추가하면 API 매핑과 저장이 함께 바뀌어야 해서 HQ-209와 한 PR로 묶었다(계약과 구현이 한 PR에 섞인 이유).
 
 ### HQ-209 — Capability 저장·조회
-- Status: Backlog · Risk: 3 (migration) · Role: Worker → Reviewer
+- Status: In Review (2026-12-09) · Risk: 3 (migration) · Role: Worker → Reviewer
 - Objective: 계약대로 받은 Capability를 저장하고 Query API로 제공한다.
 - Background: HQ-208
 - Scope: migration, 저장소, 등록·보고 경로 처리, `GET /workspaces/:id/connections` 응답, Bridge가 `CLAUDE_CODE_CAPABILITIES`를 보고(HQ-203에서 이관)
@@ -345,9 +347,31 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Dependencies: HQ-208, migration 승인
 - Files Expected to Change: `packages/database/**`(schema·migration·store), `apps/api/src/{connections,query}/**`, `apps/api/test/connections.int.test.ts`
 - Acceptance Criteria:
-  - [ ] 선언한 Connection은 Snapshot이, 미선언 Connection은 "알 수 없음"이 조회된다(통합 테스트)
-  - [ ] 기존 Connection 행에 migration을 적용해도 데이터가 보존된다
+  - [x] 선언한 Connection은 Snapshot이, 미선언 Connection은 "알 수 없음"이 조회된다(통합 테스트)
+  - [x] 기존 Connection 행에 migration을 적용해도 데이터가 보존된다
 - Verification: 위험도 3 기준 + G4
+- Execution Log (HQ-208·209 함께):
+  #### Run 2026-12-09-4
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - contracts: `capabilitySnapshotSchema`, `reportCapabilitiesRequest/ResponseSchema`, `ConnectionView.capabilities·capabilitiesReportedAt`
+    - database: migration `20261209010000_connection_capabilities`(nullable 열 2개 추가, 기존 행 보존), `setCapabilities`, `listConnections` 확장
+    - API: `PUT /connections/:id/capabilities`, 내보낼 때 계약으로 다시 검증
+    - Bridge: `run` 시작 때 보고(`BRIDGE_CAPABILITIES` = adapter 선언 + Bridge 버전 0.1.0)
+    - dev DB에 migration 적용(2026-12-09 자율 진행 승인)
+  - verification:
+    - 계약 테스트 9개(정상, 거부 7가지, null과 전부 미지원 구분)
+    - API 통합(선언 전 null, 갱신, 400·404·401)
+    - Bridge 통합(`run`이 보고한 snapshot이 조회됨)
+    - `pnpm verify`(단위 319), `pnpm test:integration`(83)
+  - 로컬 리뷰(보안 포함): Approve (Low 4, Nit 2) → 반영:
+    - Capability 보고가 heartbeat 시작을 늦추지 않게 병렬로 실행
+    - 저장값이 계약에 맞지 않으면 `null`로 조회되는지 테스트(폐기된 토큰 401, request 최상위의 모르는 키 400 포함)
+    - store 입력 타입을 `Prisma.InputJsonValue`로 변경
+  - 남김:
+    - 재검증 실패 warn 로그(API 매핑 계층에 logger가 없음. 원인 추적 필요성이 생기면 추가)
+    - 같은 PR에 섞인 범위 밖 변경: 파일 1만 개를 만드는 Bridge 테스트 3개의 timeout을 60 s로 올림(기계 부하가 크면 5 s 기본값을 넘김. 기능 변화 없음)
+- Files(실제 변경 추가): `apps/bridge/src/{api,cli}.ts`, `apps/api/test/{connections,bridge}.int.test.ts`
 
 ### HQ-210 — Capability 화면 표시
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer

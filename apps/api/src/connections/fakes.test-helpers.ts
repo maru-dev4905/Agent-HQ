@@ -42,6 +42,7 @@ export function fakeConnectionStore(records: ConnectionRecord[] = []) {
       record.revokedAt = now;
       return Promise.resolve(true);
     },
+    setCapabilities: () => Promise.resolve(),
     listActive: () => Promise.resolve([...byHash.values()].filter((r) => r.revokedAt === null)),
   };
   return { store, byHash, codes };

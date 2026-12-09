@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { heartbeat, parseApiUrl, register } from './api.js';
+import { CLAUDE_CODE_CAPABILITIES } from '@agent-hq/adapter-claude-code';
+import type { CapabilitySnapshot } from '@agent-hq/contracts';
+import { heartbeat, parseApiUrl, register, reportCapabilities } from './api.js';
 import {
   readCredentials,
   removeStaleCredentialTmp,
@@ -27,6 +29,8 @@ import type { SendOutcome } from './sender.js';
 import { Outbox } from './outbox.js';
 
 export const DEFAULT_API_URL = 'http://127.0.0.1:4000';
+/** Bumped with Bridge releases; reported in the capability snapshot. */
+export const BRIDGE_VERSION = '0.1.0';
 
 const USAGE = `Usage: agent-hq-bridge <command>
   pair [--api <url>] [--replace]  Register with HQ. Reads the registration code from stdin
@@ -167,8 +171,26 @@ async function run(io: CliIo): Promise<void> {
   }
 }
 
+/** The snapshot this Bridge declares: the Claude Code adapter's, with the Bridge version. */
+export const BRIDGE_CAPABILITIES: CapabilitySnapshot = {
+  ...structuredClone(CLAUDE_CODE_CAPABILITIES),
+  events: [...CLAUDE_CODE_CAPABILITIES.events],
+  adapterVersion: BRIDGE_VERSION,
+};
+
 async function runLocked(io: CliIo, paths: BridgePaths, credentials: Credentials): Promise<void> {
   io.stdout(`connection ${credentials.connectionId} → ${credentials.apiUrl}\n`);
+  // Declared once per start, alongside the loops (a slow HQ must not delay heartbeats).
+  // A failure only delays it to the next start (not fatal).
+  void reportCapabilities(io.fetch, credentials, BRIDGE_CAPABILITIES, io.stopSignal).then(
+    (declared) => {
+      if (declared.kind !== 'ok' && !io.stopSignal.aborted) {
+        io.stdout(
+          'capabilities not reported yet (HQ not reachable or refused); retried on next start\n',
+        );
+      }
+    },
+  );
 
   // One controller stops both loops: the user's signal, or a refused token in either.
   const halt = new AbortController();

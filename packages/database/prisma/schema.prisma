@@ -40,6 +40,9 @@ model Connection {
   revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
   lastHeartbeatAt DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Latest capability snapshot declared by the source (HQ-208/209); null = never declared.
+  capabilities           Json?     @map("capabilities")
+  capabilitiesReportedAt DateTime? @map("capabilities_reported_at") @db.Timestamptz(3)
 
   workspace      Workspace       @relation(fields: [workspaceId], references: [id])
   events         Event[]

@@ -1,5 +1,8 @@
 import {
   heartbeatResponseSchema,
+  reportCapabilitiesResponseSchema,
+  type CapabilitySnapshot,
+  type ReportCapabilitiesResponse,
   registerConnectionResponseSchema,
   type HeartbeatResponse,
   type RegisterConnectionResponse,
@@ -133,6 +136,27 @@ export function heartbeat(
     `${credentials.apiUrl}/connections/${encodeURIComponent(credentials.connectionId)}/heartbeat`,
     { method: 'POST', headers: { authorization: `Bearer ${credentials.token}` } },
     (body) => heartbeatResponseSchema.parse(body),
+    TIMEOUT_MS,
+    cancel,
+  );
+}
+
+/** Declares what this Bridge's adapter can observe and control (HQ-209). */
+export function reportCapabilities(
+  doFetch: typeof fetch,
+  credentials: Credentials,
+  capabilities: CapabilitySnapshot,
+  cancel?: AbortSignal,
+): Promise<ApiResult<ReportCapabilitiesResponse>> {
+  return call(
+    doFetch,
+    `${credentials.apiUrl}/connections/${encodeURIComponent(credentials.connectionId)}/capabilities`,
+    {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${credentials.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ capabilities }),
+    },
+    (body) => reportCapabilitiesResponseSchema.parse(body),
     TIMEOUT_MS,
     cancel,
   );

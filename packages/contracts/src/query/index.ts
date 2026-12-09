@@ -1,4 +1,5 @@
 import { AGENT_OBSERVED_STATUSES, CONNECTION_STATUSES, TASK_STATUSES } from '@agent-hq/domain';
+import { capabilitySnapshotSchema } from '../connections/index.js';
 import { z } from 'zod';
 
 /**
@@ -104,6 +105,9 @@ export const connectionViewSchema = z.object({
   tokenExpiresAt: isoSchema,
   revokedAt: isoSchema.nullable(),
   createdAt: isoSchema,
+  /** Latest declared snapshot; null when the source never declared one (shown as unknown). */
+  capabilities: capabilitySnapshotSchema.nullable(),
+  capabilitiesReportedAt: isoSchema.nullable(),
 });
 export type ConnectionView = z.infer<typeof connectionViewSchema>;
 

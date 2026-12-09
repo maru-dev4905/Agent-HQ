@@ -12,6 +12,9 @@ export interface ConnectionView {
   tokenExpiresAt: Date;
   revokedAt: Date | null;
   createdAt: Date;
+  /** Stored as declared and validated by the API (HQ-209); unknown to this package's types. */
+  capabilities: unknown;
+  capabilitiesReportedAt: Date | null;
 }
 
 /** Read-only queries for the Query API (HQ-107). Read models come from `readProjections`. */
@@ -41,6 +44,8 @@ export function createQueryStore(db: DatabaseClient): QueryStore {
           tokenExpiresAt: true,
           revokedAt: true,
           createdAt: true,
+          capabilities: true,
+          capabilitiesReportedAt: true,
         },
       });
       // Safe: status is only ever written from ConnectionStatus values (HQ-103).

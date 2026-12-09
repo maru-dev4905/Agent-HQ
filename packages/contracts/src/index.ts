@@ -1,14 +1,20 @@
 export { API_ERROR_CODES, errorBody, errorEnvelopeSchema } from './errors.js';
 export type { ApiErrorCode, ErrorEnvelope } from './errors.js';
 export {
+  capabilitySnapshotSchema,
   heartbeatResponseSchema,
   registerConnectionRequestSchema,
   registerConnectionResponseSchema,
+  reportCapabilitiesRequestSchema,
+  reportCapabilitiesResponseSchema,
 } from './connections/index.js';
 export type {
+  CapabilitySnapshot,
   HeartbeatResponse,
   RegisterConnectionRequest,
   RegisterConnectionResponse,
+  ReportCapabilitiesRequest,
+  ReportCapabilitiesResponse,
 } from './connections/index.js';
 export {
   INGEST_LIMITS,
