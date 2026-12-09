@@ -54,7 +54,9 @@ function Row({ row, from, to }: { row: TraceRow; from: number; to: number }) {
   const end = row.end ?? to;
   const left = ((start - from) / span) * 100;
   const width = Math.max(0.5, ((end - start) / span) * 100);
-  const open = row.kind !== 'gap' && row.end === null;
+  // A heading row (no times at all) has no bar and is not an "open" span.
+  const heading = row.start === null && row.end === null;
+  const open = !heading && row.kind !== 'gap' && row.end === null;
   const duration = durationText(row);
   return (
     <li
@@ -65,6 +67,7 @@ function Row({ row, from, to }: { row: TraceRow; from: number; to: number }) {
       style={{ paddingLeft: `${row.depth * 16}px` }}
     >
       <div className="trace-text">
+        {row.parent !== null && <span className="sr-only">{row.parent} 아래 </span>}
         <span className="sub">{KIND[row.kind]} · </span>
         {row.kind === 'agent' && row.agentInstanceId !== null ? (
           <Link href={`/agents/${encodeURIComponent(row.agentInstanceId)}`} className="name">
@@ -75,20 +78,24 @@ function Row({ row, from, to }: { row: TraceRow; from: number; to: number }) {
         )}{' '}
         <StatusBadge look={look(row)} />
         {open && <StatusBadge look={OPEN_LOOK} />}
-        <span className="sub">
-          {' '}
-          {row.kind === 'gap'
-            ? time(row.start)
-            : `${time(row.start)} → ${open ? '…' : time(row.end)}`}
-          {duration !== null && ` · ${duration}`}
-        </span>
+        {!heading && (
+          <span className="sub">
+            {' '}
+            {row.kind === 'gap'
+              ? time(row.start)
+              : `${time(row.start)} → ${open ? '…' : time(row.end)}`}
+            {duration !== null && ` · ${duration}`}
+          </span>
+        )}
       </div>
-      <div className="trace-track" aria-hidden="true">
-        <div
-          className={`trace-bar tone-${look(row).tone}${open ? ' open' : ''}`}
-          style={{ marginLeft: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
-        />
-      </div>
+      {!heading && (
+        <div className="trace-track" aria-hidden="true">
+          <div
+            className={`trace-bar tone-${look(row).tone}${open ? ' open' : ''}`}
+            style={{ marginLeft: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
+          />
+        </div>
+      )}
     </li>
   );
 }
@@ -125,10 +132,12 @@ function SessionTrace({ session }: { session: SessionRef }) {
           500건).
         </p>
       )}
-      <p className="sub">
-        {time(trace.from)} ~ {time(trace.to)} · 막대는 소스 시각 기준이며, 끝나지 않은 span은 마지막
-        시각까지 이어 그립니다.
-      </p>
+      {trace.rows.length > 0 && (
+        <p className="sub">
+          {time(trace.from)} ~ {time(trace.to)} · 막대는 소스 시각 기준이며, 끝나지 않은 span은
+          마지막 시각까지 이어 그립니다.
+        </p>
+      )}
       {trace.rows.length === 0 ? (
         <p className="empty">이 세션에서 그릴 span이 없습니다.</p>
       ) : (
@@ -185,6 +194,9 @@ export function TracePage() {
               );
             })}
           </ul>
+        )}
+        {value?.truncated === true && (
+          <p className="sub">최근 활동 순으로 세션 {value.sessions.length}개만 보여 줍니다.</p>
         )}
       </section>
       <section aria-labelledby="trace-title">

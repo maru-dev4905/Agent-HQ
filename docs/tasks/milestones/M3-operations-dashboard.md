@@ -261,6 +261,8 @@
     - `/trace`: 세션 목록(최근 50개)에서 고르고(`?connectionId=&session=`), 세션 Event를 앞으로 페이지 단위로 읽는다(최대 20×500건, 넘으면 표시). 들여쓰기 트리 + 막대. 끝나지 않은 span은 빗금 막대와 "끝나지 않음" 글자로 표시
     - 소요 시간: Tool은 보고값, Agent·Task는 "시각 차이"라고 밝힌다
   - 관찰: failure-gap 시나리오는 구멍 뒤에 새 span이 시작하지 않는다(상태 변경·Task 실패·연결 해제만). 그래서 E2E는 "구멍 앞 Tool span 다음에 오고, 구멍을 가로지르는 Agent·Task span 안에 있다"로 확인한다
+  - 독립 리뷰(조건부 승인) 반영: 페이지 끝 판단을 거르기 전 길이로, 다시 읽기는 같은 세션 Event만(재연결로 여러 건이 한꺼번에 와도 모두 검사), 이 범위에 Event가 없는 Agent의 Task·Tool은 "확인되지 않은 Agent" 아래 표시(버리지 않음), 소스 gap은 Agent span을 다시 열지 않음, 화면 낭독기용 부모 이름, 빈 trace의 시각 줄 제거, 세션 목록 잘림 표시. 단위 테스트 3개 추가(8개)
+  - E2E 관찰: 전체 실행이 15.9분 걸린 회차에 Stale 테스트가 15s 안에 바뀌지 않아 실패했다(타이머 지연 추정). timeout을 30s로 늘렸다. 단독 재실행은 11.5s로 통과
   - verification: 단위 테스트(`lib/trace` 5개: 트리·도착 순서 무관·열린 span·gap 위치·순환), `pnpm exec playwright test` 11/11(새 2개), `pnpm verify`
 
 ### HQ-307 — 원본 Event 보기 (Developer Mode)

@@ -159,4 +159,55 @@ describe('buildTrace', () => {
     expect(rows.map((r) => r.label).sort()).toEqual(['a', 'b']);
     expect(rows.find((r) => r.label === 'a')?.status).toBe('unknown');
   });
+
+  it('keeps tasks and tool calls whose agent has no event here, under an explicit heading', () => {
+    const events = [
+      ev('agent.connected', 0, 'main', { agentName: 'main' }),
+      {
+        ...ev('task.created', 1, 'x', { title: 'Orphan' }, { taskId: 't9' }),
+        agentInstanceId: undefined,
+      },
+    ] as EventView[];
+    const rows = shape(events, [tool('ghost', 'g1', 2, 3, 'completed')]);
+    expect(rows).toEqual([
+      'agent:main:connected:open',
+      'agent:이 범위에서 확인되지 않은 Agent:unknown:open',
+      '  task:Orphan:queued:open',
+      '  tool:g1:completed:closed',
+    ]);
+  });
+
+  it('puts a gap that names no agent at the top level, in time order, and names parents', () => {
+    const gap = ev(
+      'event.gap.detected',
+      5,
+      'x',
+      { fromSequence: 2, toSequence: 3 },
+      { adapterId: 'hq' },
+    );
+    const events = [
+      ev('agent.connected', 0, 'main', { agentName: 'main' }),
+      { ...gap, agentInstanceId: undefined } as EventView,
+      ev('agent.connected', 9, 'late', { agentName: 'late' }),
+    ];
+    const trace = buildTrace({ events, toolCalls: [tool('main', 'm', 1, 2, 'completed')] });
+    expect(trace.rows.map((r) => `${r.kind}:${r.parent ?? '-'}`)).toEqual([
+      'agent:-',
+      'tool:main',
+      'gap:-',
+      'agent:-',
+    ]);
+  });
+
+  it('does not reopen a finished agent span for a source gap record', () => {
+    const events = [
+      ev('agent.connected', 0, 'main', { agentName: 'main' }),
+      ev('agent.completed', 1, 'main'),
+      ev('event.gap.detected', 2, 'main', { reason: 'bridge_quarantined' }),
+    ];
+    expect(shape(events, [])).toEqual([
+      'agent:main:idle:closed',
+      '  gap:bridge_quarantined:gap:closed',
+    ]);
+  });
 });

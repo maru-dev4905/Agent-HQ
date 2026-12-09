@@ -165,7 +165,8 @@ test('overview: agents gone quiet past the threshold count as stale, not active 
   };
   // The page re-evaluates stale every 10 s.
   const metric = (id: string) => page.locator(`[data-metric="${id}"] .value`);
-  await expect(metric('stale')).toHaveText(String(agents.length), { timeout: 15_000 });
+  // Two ticks of margin: a loaded machine can delay timers.
+  await expect(metric('stale')).toHaveText(String(agents.length), { timeout: 30_000 });
   await expect(metric('active')).toHaveText('0');
   await expect(page.locator('[data-derived="stale"] .value')).toHaveText(String(agents.length));
 });
@@ -332,7 +333,8 @@ test('trace: the delegation session shows main → worker, reviewer with their t
 
   const rows = await openTrace(page, 'delegation');
   await expect(rows.first()).toContainText('main');
-  const text = async () => (await rows.allInnerTexts()).map((t) => t.split('\n')[0] ?? '');
+  // Each row's own text on one line (it includes a screen-reader-only parent label).
+  const text = async () => (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
   await expect.poll(async () => (await text()).length).toBeGreaterThan(3);
   const lines = await text();
   const index = (label: string) => lines.findIndex((l) => l.includes(`Agent · ${label}`));

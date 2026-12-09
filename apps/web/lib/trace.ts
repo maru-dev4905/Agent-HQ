@@ -27,6 +27,8 @@ export interface TraceRow {
   /** Runtime-reported duration (tool calls only). */
   reportedDurationMs: number | null;
   agentInstanceId: string | null;
+  /** Label of the enclosing agent row, for readers that do not see indentation. */
+  parent: string | null;
 }
 
 export interface Trace {
@@ -149,7 +151,8 @@ export function buildTrace(input: {
         });
       }
       if (event.agentInstanceId !== undefined) gaps.get(key)!.affected.add(event.agentInstanceId);
-      if (isHqGap(event)) continue;
+      // A gap is not news from the agent: it neither opens nor closes its span.
+      continue;
     }
     const id = event.agentInstanceId;
     if (id !== undefined) {
@@ -234,6 +237,23 @@ export function buildTrace(input: {
     g.agent = candidates[0] ?? null;
   }
 
+  const toolRow = (c: ToolCallView, depth: number): TraceRow => {
+    const start = c.startedAt === null ? null : Date.parse(c.startedAt);
+    const end = c.endedAt === null ? null : Date.parse(c.endedAt);
+    return {
+      kind: 'tool',
+      key: `tool:${c.connectionId}/${c.externalToolCallId}`,
+      depth,
+      label: c.serverName === null ? c.toolName : `${c.toolName} · ${c.serverName}`,
+      status: c.status,
+      start,
+      end,
+      reportedDurationMs: c.durationMs,
+      agentInstanceId: c.agentInstanceId,
+      parent: null,
+    };
+  };
+
   type Item = { at: number | null; order: number; rows: TraceRow[] };
   const rows: TraceRow[] = [];
   let order = 0;
@@ -250,6 +270,7 @@ export function buildTrace(input: {
     end: g.at,
     reportedDurationMs: null,
     agentInstanceId: null,
+    parent: null,
   });
 
   const emitAgent = (agent: AgentAcc, depth: number, seen: Set<string>): TraceRow[] => {
@@ -266,6 +287,7 @@ export function buildTrace(input: {
         end: agent.end,
         reportedDurationMs: null,
         agentInstanceId: agent.id,
+        parent: null,
       },
     ];
     const items: Item[] = [];
@@ -285,31 +307,15 @@ export function buildTrace(input: {
             end: t.end,
             reportedDurationMs: null,
             agentInstanceId: agent.id,
+            parent: null,
           },
         ],
       });
     }
     for (const c of input.toolCalls) {
       if (c.agentInstanceId !== agent.id) continue;
-      const start = c.startedAt === null ? null : Date.parse(c.startedAt);
-      const end = c.endedAt === null ? null : Date.parse(c.endedAt);
-      items.push({
-        at: start ?? end,
-        order: order++,
-        rows: [
-          {
-            kind: 'tool',
-            key: `tool:${c.connectionId}/${c.externalToolCallId}`,
-            depth: depth + 1,
-            label: c.serverName === null ? c.toolName : `${c.toolName} · ${c.serverName}`,
-            status: c.status,
-            start,
-            end,
-            reportedDurationMs: c.durationMs,
-            agentInstanceId: agent.id,
-          },
-        ],
-      });
+      const row = toolRow(c, depth + 1);
+      items.push({ at: row.start ?? row.end, order: order++, rows: [row] });
     }
     for (const g of gaps.values()) {
       if (g.agent === agent.id)
@@ -333,9 +339,67 @@ export function buildTrace(input: {
       top.push({ at: g.at, order: order++, rows: [gapRow(g, 0)] });
     }
   }
+  // Tasks and tool calls whose agent has no event in this trace are still shown, under an
+  // explicit "agent not identified" heading, never dropped.
+  const unowned: Item[] = [];
+  for (const t of tasks.values()) {
+    if (t.owner !== null && agents.has(t.owner)) continue;
+    unowned.push({
+      at: t.start,
+      order: order++,
+      rows: [
+        {
+          kind: 'task',
+          key: `task:${t.id}`,
+          depth: 1,
+          label: t.title ?? t.id,
+          status: t.status,
+          start: t.start,
+          end: t.end,
+          reportedDurationMs: null,
+          agentInstanceId: t.owner,
+          parent: null,
+        },
+      ],
+    });
+  }
+  for (const c of input.toolCalls) {
+    if (agents.has(c.agentInstanceId)) continue;
+    const row = toolRow(c, 1);
+    unowned.push({ at: row.start ?? row.end, order: order++, rows: [row] });
+  }
+  if (unowned.length > 0) {
+    top.push({
+      at: Number.MAX_SAFE_INTEGER,
+      order: order++,
+      rows: [
+        {
+          kind: 'agent',
+          key: 'agent:unidentified',
+          depth: 0,
+          label: '이 범위에서 확인되지 않은 Agent',
+          status: 'unknown',
+          start: null,
+          end: null,
+          reportedDurationMs: null,
+          agentInstanceId: null,
+          parent: null,
+        },
+        ...unowned.sort(byStart).flatMap((i) => i.rows),
+      ],
+    });
+  }
   for (const item of top.sort(byStart)) rows.push(...item.rows);
   // Agents only reachable through a parent cycle are still shown, at the top.
   for (const a of agents.values()) if (!seen.has(a.id)) rows.push(...emitAgent(a, 0, seen));
+
+  // Parent labels from the tree order (rows are emitted depth-first).
+  const stack: string[] = [];
+  for (const row of rows) {
+    stack.length = row.depth;
+    row.parent = row.depth > 0 ? (stack[row.depth - 1] ?? null) : null;
+    if (row.kind === 'agent') stack[row.depth] = row.label;
+  }
 
   const times = rows.flatMap((r) => [r.start, r.end]).filter((t): t is number => t !== null);
   const from = times.length === 0 ? 0 : Math.min(...times);

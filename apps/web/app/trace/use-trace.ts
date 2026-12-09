@@ -108,12 +108,18 @@ function useLoader<T>(
     };
   }, [key, load]);
 
-  const newest = live[0];
+  // Every event that arrived since the last check, not only the newest (a reconnect can
+  // deliver many at once).
   const relevantRef = useRef(relevant);
   relevantRef.current = relevant;
+  const seen = useRef<string | null>(null);
   useEffect(() => {
-    if (newest !== undefined && relevantRef.current(newest)) schedule.current?.();
-  }, [newest]);
+    const last = seen.current;
+    seen.current = live[0]?.storeSequence ?? last;
+    if (last === null) return;
+    const fresh = live.filter((e) => BigInt(e.storeSequence) > BigInt(last));
+    if (fresh.some((e) => relevantRef.current(e))) schedule.current?.();
+  }, [live]);
 
   return state;
 }
@@ -160,12 +166,15 @@ export function useSessionData(session: SessionRef | null) {
           break;
         }
         const body = await json(`/events?${scope}&after=${after}&limit=${PAGE}`);
-        const batch = array(body, 'events')
-          .map((e) => parseEvent(JSON.stringify(e)))
-          .filter((e): e is EventView => e !== null);
-        events.push(...batch);
+        const raw = array(body, 'events');
+        events.push(
+          ...raw
+            .map((e) => parseEvent(JSON.stringify(e)))
+            .filter((e): e is EventView => e !== null),
+        );
         const next = body['nextCursor'];
-        if (batch.length < PAGE || !isString(next)) break;
+        // A short page (before dropping malformed entries) is the end of the session.
+        if (raw.length < PAGE || !isString(next)) break;
         after = next;
       }
       const tools = await json(`/tool-calls?${scope}&limit=500`);
@@ -175,6 +184,10 @@ export function useSessionData(session: SessionRef | null) {
         truncated: truncated || tools['truncated'] === true,
       };
     },
-    (event) => session !== null && event.connectionId === session.connectionId,
+    // Only events of this session (or HQ's gap records for it) change the trace.
+    (event) =>
+      session !== null &&
+      event.connectionId === session.connectionId &&
+      event.source['externalSessionId'] === session.externalSessionId,
   );
 }
