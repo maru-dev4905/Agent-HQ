@@ -211,7 +211,7 @@
   - verification: 단위 테스트(`lib/overview`), `pnpm test:e2e` 7/7(새 4개: Overview = API, 오래됨 ≠ 활성, 키보드·Focus·Agent 페이지·스트림 1개 유지, 360px 가로 스크롤 없음), `pnpm verify`(345)
 
 ### HQ-305 — Agent 상세 화면
-- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #32) · Risk: 2 · Role: Worker → Reviewer
 - Objective: Agent 하나의 역할·Runtime·상태(사유 포함)·부모/자식·현재와 지난 Task·Tool 활동·Event Timeline·Capability·Connection 상태를 한 화면에서 본다.
 - Background: ui-ux §4 Agent Detail
 - Scope: `/agents/[id]` 화면(HQ-302 상세·필터, HQ-303 Tool 호출)
@@ -226,7 +226,7 @@
 - Risks: 없음
 - Execution Log:
   #### Run 2026-12-10-4
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - `/agents/[id]`: 현재 상태와 사유 문장(unknown·Stale·스스로 연결 해제·Connection 상태), 역할·Runtime·실행 위치, 부모/자식 링크, 현재·지난 Task, Tool 활동 표, Connection·Capability, 이 Agent의 최근 Event 50건
     - `useAgentDetail`: Agent 상세·Tool 호출·Event 페이지(`before=head`)를 읽는다. 공용 스트림에 새 Event가 오면 500ms throttle로 다시 읽는다(구독은 늘리지 않음). 다른 Agent로 이동하면 이전 내용을 지운다
@@ -237,7 +237,7 @@
   - verification: 단위 테스트(사유 문장, Tool 상태 표시, Tool 표 XSS), `pnpm exec playwright test` 9/9(새 2개), `pnpm verify`(348)
 
 ### HQ-306 — Trace View
-- Status: Backlog · Risk: 2 · Role: Worker → Reviewer
+- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
 - Objective: 세션 하나의 Agent·Task·Tool span을 부모-자식 관계, 시작·종료, 소요 시간, 상태, 누락 구간과 함께 본다.
 - Background: ui-ux §4 Trace View, 위 "Trace 데이터 결정"
 - Scope: 세션 목록과 선택(HQ-302), span 계산(Event·Tool 호출), 들여쓰기 트리와 막대, Gap 표시, 끝나지 않은 span 표시
@@ -246,11 +246,22 @@
 - Dependencies: HQ-302, HQ-303, HQ-305
 - Files Expected to Change: `apps/web/app/trace/**`, `apps/web/lib/trace.ts`(+테스트), `e2e/**`
 - Acceptance Criteria:
-  - [ ] 위임 시나리오의 trace에 main → worker·reviewer와 각 Tool span이 순서대로 보인다
-  - [ ] Gap 시나리오에서 누락 구간이 span 사이에 표시된다
-  - [ ] span 계산은 단위 테스트로 고정한다(끝나지 않은 span, 순서 뒤섞인 Event)
+  - [x] 위임 시나리오의 trace에 main → worker·reviewer와 각 Tool span이 순서대로 보인다
+  - [x] Gap 시나리오에서 누락 구간이 span 사이에 표시된다
+  - [x] span 계산은 단위 테스트로 고정한다(끝나지 않은 span, 순서 뒤섞인 Event)
 - Verification: 위험도 2 기준 + G5
 - Risks: 긴 세션은 페이지를 나눠 읽는다
+- Execution Log:
+  #### Run 2026-12-10-5
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - `lib/trace.ts`(`buildTrace`): Event를 Projector 순서로 정렬한 뒤 span을 만든다. Agent span은 마지막 종료 Event(completed·failed·disconnected) 뒤에 그 Agent의 Event가 없을 때만 닫힌다. Task span도 같은 규칙. Tool span은 Read Model의 시작·종료
+    - 부모-자식은 세션 Event의 `externalAgentId`와 `parentExternalAgentId`로 잇는다. 순환이 있어도 멈추지 않는다
+    - 누락 구간: HQ 기록은 범위마다 하나로 합치고, 영향받은 Agent 중 루트에 가장 가까운 Agent 아래, 구멍 위치(다음 알려진 Event 시각)에 둔다. 소스가 보낸 gap은 각각 하나
+    - `/trace`: 세션 목록(최근 50개)에서 고르고(`?connectionId=&session=`), 세션 Event를 앞으로 페이지 단위로 읽는다(최대 20×500건, 넘으면 표시). 들여쓰기 트리 + 막대. 끝나지 않은 span은 빗금 막대와 "끝나지 않음" 글자로 표시
+    - 소요 시간: Tool은 보고값, Agent·Task는 "시각 차이"라고 밝힌다
+  - 관찰: failure-gap 시나리오는 구멍 뒤에 새 span이 시작하지 않는다(상태 변경·Task 실패·연결 해제만). 그래서 E2E는 "구멍 앞 Tool span 다음에 오고, 구멍을 가로지르는 Agent·Task span 안에 있다"로 확인한다
+  - verification: 단위 테스트(`lib/trace` 5개: 트리·도착 순서 무관·열린 span·gap 위치·순환), `pnpm exec playwright test` 11/11(새 2개), `pnpm verify`
 
 ### HQ-307 — 원본 Event 보기 (Developer Mode)
 - Status: Backlog · Risk: 2 (콘텐츠 표시) · Role: Worker → Reviewer(보안)

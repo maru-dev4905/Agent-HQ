@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-306 Trace View (PR)
+- [Added] `/trace`: 세션 선택, Agent·Task·Tool span 트리와 막대, 누락 구간, 끝나지 않은 span 표시(`lib/trace.ts`)
+
 ## 2026-12-10 — HQ-305 Agent 상세 화면 (PR)
 - [Added] `/agents/[id]` 상세: 상태 사유 문장, 부모/자식, Task, Tool 활동, Connection·Capability, Agent별 Timeline
 

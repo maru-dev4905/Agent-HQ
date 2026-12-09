@@ -38,6 +38,9 @@ export function AppHeader() {
           <Link href="/" aria-current={pathname === '/' ? 'page' : undefined}>
             Operations
           </Link>
+          <Link href="/trace" aria-current={pathname === '/trace' ? 'page' : undefined}>
+            Trace
+          </Link>
         </nav>
       </div>
       <p className={`stream stream-${stream}`} role="status">
