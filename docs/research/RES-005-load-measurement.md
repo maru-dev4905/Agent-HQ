@@ -100,3 +100,15 @@ MVP 기준 부하: 로컬 사용자 1명, 동시 Agent 수 개~10개, Agent당 �
 - 실제 Claude Code Bridge가 없으므로 hook 쪽 지연은 포함하지 않았다(RES-002, M2).
 - dashboard update latency는 저부하에서만 쟀다. 동시 쓰기가 몰리면 lock 대기만큼 늘어난다.
 - 500의 정확한 원인(트랜잭션 timeout인지 연결 풀 대기인지)은 서버 로그를 남기지 않아 확정하지 않았다.
+
+## 8. Dashboard 첫 표시 (HQ-308, TD-010, 2026-12-10)
+- 방법: `pnpm build && pnpm exec playwright test -c playwright.measure.config.ts`(`e2e/measure/first-display.measure.ts`). E2E DB에 `generateLoad`로 10만 건을 넣고(500개 배치 순차, 503이면 `Retry-After`만큼 기다렸다 다시 보냄), 새 브라우저 컨텍스트에서 `/`를 열어 가장 최근 Event(head)의 Developer Mode 링크가 보일 때까지 잰다. 3회.
+- 같은 세션에서 변경 전(main 빌드)과 변경 후를 연달아 쟀다. 무인 실행이라 `caffeinate`로 감쌌다(ISS-004).
+
+| 항목 | 변경 전 (SSE `after=0` 전체 replay) | 변경 후 (`before=head` 200건 + `headCursor`부터 SSE) |
+|---|---|---|
+| 첫 표시 (ms, 3회) | 3,885 / 16,328 / 3,757 | **389 / 145 / 198** |
+| 10만 건 넣기 | 118 s | 124 s |
+
+- 결론: 목표(2 s 이내)를 만족하고 변경 전보다 10배 이상 빠르다. 변경 전은 회차 편차가 컸다(전체 재전송 크기에 비례, 부하에 민감).
+- 한계: 한 기계 한 세션의 3회 측정이다. 첫 표시는 Timeline 기준이고 Read Model(Agent 목록) 응답 시간은 따로 재지 않았다.

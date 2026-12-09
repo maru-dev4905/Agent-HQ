@@ -239,4 +239,22 @@ describe('ConnectionList capabilities (HQ-210)', () => {
       'adapter &lt;img src=x onerror=alert(1)&gt; · runtime &lt;script&gt;x&lt;/script&gt;',
     );
   });
+
+  describe('long timelines (HQ-308)', () => {
+    it('renders rows in proportion to the window, not to the number of events', () => {
+      const many = Array.from({ length: 10_000 }, (_, i) => ({
+        ...event('x'),
+        storeSequence: String(10_000 - i),
+      }));
+      const html = renderToStaticMarkup(<EventTimeline events={many} agents={[]} />);
+      const rows = html.match(/<li\b/g)?.length ?? 0;
+      expect(rows).toBeGreaterThan(0);
+      expect(rows).toBeLessThan(40);
+      expect(html).toContain('data-total="10000"');
+      expect(html).toContain('aria-setsize="10000"');
+      // A short list is rendered in full.
+      const few = renderToStaticMarkup(<EventTimeline events={many.slice(0, 50)} agents={[]} />);
+      expect(few.match(/<li\b/g)).toHaveLength(50);
+    });
+  });
 });

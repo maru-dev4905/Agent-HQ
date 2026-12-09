@@ -344,3 +344,29 @@ button.link {
   cursor: pointer;
   font: inherit;
 }
+/* Virtual timeline (HQ-308): fixed-height rows, two lines, scrolled inside a window. */
+.timeline-window {
+  overflow-y: auto;
+  border: 1px solid var(--line);
+}
+.timeline.virtual {
+  box-sizing: border-box;
+}
+.timeline.virtual li {
+  /* 19 + 19 + 1 (border) + 1 (padding) = 40 px: both lines fit, no row gap. */
+  height: 40px;
+  box-sizing: border-box;
+  padding: 1px 0 0;
+  gap: 0 8px;
+  grid-template-columns: 90px 190px 1fr;
+  grid-template-rows: 19px 19px;
+  overflow: hidden;
+}
+.timeline.virtual li > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.timeline.virtual .summary {
+  grid-column: 1 / -1;
+}

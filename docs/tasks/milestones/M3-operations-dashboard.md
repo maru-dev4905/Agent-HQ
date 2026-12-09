@@ -266,7 +266,7 @@
   - verification: 단위 테스트(`lib/trace` 5개: 트리·도착 순서 무관·열린 span·gap 위치·순환), `pnpm exec playwright test` 11/11(새 2개), `pnpm verify`
 
 ### HQ-307 — 원본 Event 보기 (Developer Mode)
-- Status: In Review (2026-12-10) · Risk: 2 (콘텐츠 표시) · Role: Worker → Reviewer(보안)
+- Status: Done (2026-12-10, PR #34) · Risk: 2 (콘텐츠 표시) · Role: Worker → Reviewer(보안)
 - Objective: Agent 상태와 Trace span에서 그 근거가 된 원본 Event(저장된 형태: 마스킹·필드 제거 후)를 열어 볼 수 있다.
 - Background: 종료 조건 (2), ui-ux §4 Trace "Raw Event 접근(Developer Mode)"
 - Scope: Developer Mode 토글(브라우저 로컬 저장), Event 상세 패널(JSON을 텍스트로만 렌더링), Agent의 `lastStoreSequence`와 span → Event 링크
@@ -281,7 +281,7 @@
 - Risks: 저장된 payload도 마스킹 뒤의 값이라 민감도가 낮지만, Developer Mode는 기본으로 꺼 둔다
 - Execution Log:
   #### Run 2026-12-10-6
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - Developer Mode: 헤더의 체크박스, 이 브라우저의 localStorage에만 저장(저장이 막히면 꺼진 상태). 기본은 꺼짐이고, 서버 렌더에서는 항상 꺼짐
     - `/events/[storeSequence]`: `GET …/events?after=n-1&limit=1`로 읽고 번호가 같은지 확인한다(새 API 없음). 저장된 값을 `<pre>` 텍스트로만 보여 준다(`EventDetail`). Developer Mode가 꺼져 있으면 내용을 읽지 않는다
@@ -292,7 +292,7 @@
   - verification: 단위 테스트(근거 Event 선택, span별 근거, `EventDetail` XSS), E2E 12개 중 11 통과 + 실패 1(HQ-111 disconnect)은 Mac 잠자기 중 발생(ISS-004), 반복 실행 3회 통과. HQ-307 E2E(꺼진 기본값 → 켜기 → Agent 상태·Trace span에서 원본 → 새로 고침 유지 → 끄면 숨김) 3회 통과
 
 ### HQ-308 — 긴 목록과 최근 N건 로드 (TD-010)
-- Status: Backlog · Risk: 2 · Role: Worker → Reviewer
+- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
 - Objective: 로그가 커져도 Dashboard 첫 표시가 빠르고 긴 목록이 끊기지 않는다.
 - Background: TD-010, ui-ux §8(Virtualization)
 - Scope: Timeline이 `before`로 최근 N건만 받고 `headCursor`부터 SSE를 연다, "이전 더 보기", 목록 가상화(새 의존성 없이 보이는 범위만 렌더링), 10만 건 로그는 시뮬레이터 부하 모드(`generateLoad`, HQ-112)로 만든다
@@ -301,11 +301,22 @@
 - Dependencies: HQ-302, HQ-307
 - Files Expected to Change: `apps/web/app/components/timeline.tsx`, `apps/web/lib/{stream,events}.ts`, `docs/operations/technical-debt.md`(TD-010), 측정 기록(RES-005 후속 절)
 - Acceptance Criteria:
-  - [ ] 10만 건 로그에서 첫 표시가 기존(전체 replay)보다 빠르고 2 s 이내다. 측정해 기록하고 TD-010을 닫는다
-  - [ ] "이전 더 보기"로 빠짐·중복 없이 과거를 이어 읽는다(테스트)
-  - [ ] 1만 건을 받아도 DOM 노드 수가 보이는 범위에 비례한다(테스트)
+  - [x] 10만 건 로그에서 첫 표시가 기존(전체 replay)보다 빠르고 2 s 이내다. 측정해 기록하고 TD-010을 닫는다
+  - [x] "이전 더 보기"로 빠짐·중복 없이 과거를 이어 읽는다(테스트)
+  - [x] 1만 건을 받아도 DOM 노드 수가 보이는 범위에 비례한다(테스트)
 - Verification: 위험도 2 기준 + 측정 기록
 - Risks: 가상화는 새 의존성 없이 직접 구현한다. 접근성(스크린리더 순서)을 확인한다
+- Execution Log:
+  #### Run 2026-12-10-7
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - `lib/timeline.ts`: 첫 페이지(`before=head`, 200건) → `headCursor`부터 SSE(`WorkspaceStream.restart`), "이전 더 보기"는 가진 것 중 가장 오래된 번호로 `before`. 짧은 페이지면 시작에 닿은 것. 기본 창은 200건이고, 사용자가 과거를 읽은 뒤에는 그 기록을 유지하며 실시간 Event만큼 늘어난다
+    - 첫 페이지를 못 읽으면 1·2·4…30 s 간격으로 다시 시도한다(그동안 "다시 연결하는 중")
+    - Timeline 가상화(새 의존성 없음): 200건 초과 시 40px 고정 행, 480px 창 안에서 보이는 행 ± 10행만 그린다. `aria-posinset`/`aria-setsize`로 순서와 전체 수를 알린다. 200건 이하는 전부 그린다(기존 테스트와 동작 유지)
+    - 측정: `playwright.measure.config.ts` + `e2e/measure/first-display.measure.ts`(기본 Gate에 포함하지 않음). 결과는 RES-005 §8. TD-010 Closed
+  - 독립 리뷰(수정 요청 → 반영): 가상 행의 둘째 줄이 잘리던 CSS 수정(E2E로 행 안에 들어오는지 확인), 빈 로그로 시작한 뒤 창 밖으로 밀린 Event도 다시 읽을 수 있음, 과거 요청 중 실시간 Event가 와도 구멍이 생기지 않음(요청 시 창 확장 + 응답은 같은 cursor일 때만 적용), 첫 페이지의 잘못된 Event는 건너뛰고 알림, reset 중 오래된 요청 무시, E2E 반복 클릭 대기. 키보드·스크롤 한계는 TD-014
+  - 관찰: `caffeinate -i`만으로는 Maintenance Sleep을 막지 못했다(07:50 잠자기 중 테스트 정리가 4.5분 멈춤). 전원 연결 상태에서 `caffeinate -is`로 감싸면 통과(ISS-004 갱신)
+  - verification: 단위 테스트(페이지 이어 읽기 빠짐·중복 없음, 짧은 첫 페이지, 창 밖으로 밀린 Event 다시 읽기, 읽은 기록 유지, 1만 건 렌더 행 수 < 40), E2E 13/13(새 1개: 최근 200건 → 이전 더 보기로 전체 → 실시간 이어 받기), 첫 표시 0.15~0.39 s(변경 전 3.8~16.3 s), `pnpm verify`(363)
 
 ### HQ-309 — Dashboard = API 일치 검증과 M3 종료 점검
 - Status: Backlog · Risk: 2 · Role: QA → Reviewer

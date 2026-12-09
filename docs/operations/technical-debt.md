@@ -111,13 +111,14 @@
 - Created / Updated: 2026-11-25
 
 ### TD-010 — Dashboard Timeline이 매 연결마다 로그 전체를 replay한다
-- Status / Priority: Open / Low
+- Status / Priority: Closed / Low (2026-12-10, HQ-308)
 - Description: Dashboard는 SSE를 `?after=0`으로 열어 전체 로그를 받고, 화면에는 최근 200건만 남긴다. "최근 N건부터" 읽는 API가 없기 때문이다.
 - Impact: 로그가 커지면 페이지를 열 때 전송량과 시간이 늘어난다. 개발용 v0에서는 문제없다.
 - Proposed Solution: Query API에 "head 기준 최근 N건" 조회(예: `before` cursor)를 추가하고, 스트림은 그 cursor부터 연다 (M3 Operations Dashboard).
 - Verification Method: 이벤트 10만 건 로그에서 Dashboard 첫 표시 시간 측정.
 - Related Tasks: HQ-109, HQ-112
-- Created / Updated: 2026-11-25
+- Resolution: Dashboard가 `before=head`로 최근 200건을 받고 `headCursor`부터 SSE를 연다. 과거는 "이전 더 보기"로 읽는다. 10만 건 로그에서 첫 표시 3.8~16.3 s → 0.15~0.39 s([RES-005 §8](../research/RES-005-load-measurement.md#8-dashboard-첫-표시-hq-308-td-010-2026-12-10))
+- Created / Updated: 2026-11-25 / 2026-12-10
 
 ### TD-011 — hook 명령이 저장소 `dist` 모듈을 실행한다 (ADR-0007 §1과 차이)
 - Status / Priority: Open / Medium
@@ -150,4 +151,13 @@
 - Proposed Solution: HQ-308 성능 측정에서 판단한다. 후보: `(connection_id, external_session_id, store_sequence)` 인덱스, 세션 요약 Projection 테이블.
 - Verification Method: 10만 건 seed에서 세션 목록·세션 필터 응답 시간 측정(NFR).
 - Related Tasks: HQ-302, HQ-308
+- Created / Updated: 2026-12-10
+
+### TD-014 — 가상 Timeline의 키보드 접근·스크롤 위치 한계
+- Status / Priority: Open / Low
+- Description: Timeline이 200건을 넘으면 보이는 행 ± 10행만 그린다(HQ-308). 그래서 (1) 창 밖 행의 원본 링크(Developer Mode)는 Tab으로 갈 수 없고 영역을 스크롤해야 한다. (2) 포커스가 있던 행이 스크롤로 사라지면 포커스가 body로 간다. (3) 스크롤해 둔 상태에서 실시간 Event가 위에 추가되면 보던 내용이 한 행씩 밀린다. (4) 과거를 읽은 뒤에는 그 기록과 실시간 Event를 계속 쌓으므로, 탭을 오래 열어 두면 메모리가 늘어난다.
+- Impact: 키보드·스크린리더 사용자가 긴 Timeline을 훑기 불편하다. 영역은 `tabIndex=0`이라 화살표 키로 스크롤할 수 있다.
+- Proposed Solution: 포커스가 있는 행은 창 밖이어도 렌더 유지, 위에 추가될 때 scrollTop 보정, 확장 상태의 상한(예: 5만 건) 검토.
+- Verification Method: 키보드만으로 1만 건 Timeline의 임의 행 원본 링크까지 이동, 실시간 수신 중 스크롤 위치 유지 확인.
+- Related Tasks: HQ-308
 - Created / Updated: 2026-12-10

@@ -9,7 +9,8 @@ import { TIMELINE_LIMIT, useWorkspace } from './workspace';
 
 /** Operations overview (HQ-304): summary, agents, connections and the live timeline. */
 export function Dashboard() {
-  const { models, loadError, events, stream, now } = useWorkspace();
+  const { models, loadError, events, stream, now, hasOlder, loadingOlder, loadOlder } =
+    useWorkspace();
   const live = stream === 'live';
   const notLive = !live && models !== null && (
     <p className="sub">실시간 연결이 없어 마지막으로 받은 내용을 보여 주고 있습니다.</p>
@@ -55,8 +56,16 @@ export function Dashboard() {
         {models !== null && <Connections connections={models.connections.connections} />}
       </section>
       <section aria-labelledby="timeline-title">
-        <h2 id="timeline-title">Event Timeline (최근 {TIMELINE_LIMIT}건)</h2>
+        <h2 id="timeline-title">Event Timeline</h2>
+        <p className="sub">
+          최근 {TIMELINE_LIMIT}건부터 보여 주고 새 Event를 이어 받습니다. 지금 {events.length}건.
+        </p>
         <EventTimeline events={events} agents={models?.agents.agents ?? []} />
+        {hasOlder && (
+          <button type="button" onClick={loadOlder} disabled={loadingOlder}>
+            {loadingOlder ? '불러오는 중…' : `이전 Event ${TIMELINE_LIMIT}건 더 보기`}
+          </button>
+        )}
       </section>
     </>
   );
