@@ -124,6 +124,8 @@ export type Connection = RegisterConnectionResponse;
 export interface RunningApi {
   register(): Promise<Connection>;
   heartbeat(connection: Connection): Promise<void>;
+  /** Declares an observation-only capability snapshot for the connection (HQ-209). */
+  declareCapabilities(connection: Connection): Promise<void>;
 }
 
 /** The API process of the current test, kept here so it is stopped even if startup fails. */
@@ -203,6 +205,36 @@ export async function startApi(settings: Record<string, string> = {}): Promise<R
         headers: { authorization: `Bearer ${connection.token}` },
       });
       if (response.status !== 200) throw new Error(`heartbeat: HTTP ${response.status}`);
+    },
+    async declareCapabilities(connection) {
+      const response = await fetch(
+        `${API_URL}/connections/${connection.connectionId}/capabilities`,
+        {
+          method: 'PUT',
+          headers: {
+            authorization: `Bearer ${connection.token}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            capabilities: {
+              adapterVersion: 'e2e',
+              modes: { attached: true, managed: false },
+              events: ['agent.connected'],
+              controls: { pause: 'unsupported', resume: 'unsupported', cancel: 'unsupported' },
+              features: {
+                subagents: true,
+                toolEvents: true,
+                messageEvents: false,
+                tokenUsage: false,
+                artifacts: false,
+                replay: false,
+                reconciliation: false,
+              },
+            },
+          }),
+        },
+      );
+      if (response.status !== 200) throw new Error(`capabilities: HTTP ${response.status}`);
     },
   };
 }

@@ -51,6 +51,24 @@ test('delegation: a main agent and its two subagents appear with their final sta
   await expect(timelineItems(page).filter({ hasText: 'agent.completed' })).toHaveCount(3);
   // The connection never sent a heartbeat: shown as registered, not as connected.
   await expect(connectionSection(page)).toContainText('등록됨(heartbeat 전)');
+  // The simulator never declares capabilities: shown as unknown, not as capable (HQ-210).
+  await expect(connectionSection(page)).toContainText('알 수 없음 (선언 안 함)');
+});
+
+test('capabilities: a declared snapshot shows each item, controls as not supported', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  await api.declareCapabilities(connection);
+  await page.goto('/');
+  const section = connectionSection(page);
+  await expect(section).toContainText('Subagent ✔ 지원');
+  await expect(section).toContainText('토큰 사용량 ✖ 지원 안 함');
+  for (const control of ['일시정지', '재개', '취소']) {
+    await expect(section).toContainText(`${control} ✖ 지원 안 함`);
+  }
+  await expect(section.locator('button')).toHaveCount(0);
 });
 
 test('disconnect: lost events become a gap and the silent agent becomes unknown', async ({

@@ -1,6 +1,7 @@
-import type { AgentView, EventView } from '@agent-hq/contracts';
+import type { AgentView, ConnectionView, EventView } from '@agent-hq/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ConnectionList } from './connections';
 import { AgentRoster } from './roster';
 import { EventTimeline } from './timeline';
 
@@ -93,5 +94,123 @@ describe('rendering agent content', () => {
     );
     expect(html).toContain('알 수 없음');
     expect(html).toContain('연결이 끊긴 뒤 소식이 없음');
+  });
+});
+
+const connection = (capabilities: ConnectionView['capabilities']): ConnectionView => ({
+  connectionId: 'c1',
+  adapterId: 'claude-code',
+  runtime: 'claude-code',
+  displayName: null,
+  status: 'connected',
+  lastHeartbeatAt: '2026-12-09T00:00:00.000Z',
+  tokenExpiresAt: '2027-01-01T00:00:00.000Z',
+  revokedAt: null,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  capabilities,
+  capabilitiesReportedAt: capabilities === null ? null : '2026-12-09T00:00:00.000Z',
+});
+
+describe('ConnectionList capabilities (HQ-210)', () => {
+  it('shows a connection that never declared capabilities as unknown', () => {
+    const html = renderToStaticMarkup(<ConnectionList connections={[connection(null)]} />);
+    expect(html).toContain('알 수 없음 (선언 안 함)');
+    expect(html).not.toContain('지원 안 함');
+  });
+
+  it('lists each declared item as supported or not, and never shows a control as available', () => {
+    const html = renderToStaticMarkup(
+      <ConnectionList
+        connections={[
+          connection({
+            adapterVersion: '0.1.0',
+            modes: { attached: true, managed: false },
+            events: ['agent.connected'],
+            controls: { pause: 'unsupported', resume: 'unsupported', cancel: 'unsupported' },
+            features: {
+              subagents: true,
+              toolEvents: true,
+              messageEvents: false,
+              tokenUsage: false,
+              artifacts: false,
+              replay: false,
+              reconciliation: false,
+            },
+          }),
+        ]}
+      />,
+    );
+    expect(html).toMatch(
+      /Subagent <span class="badge tone-ok"><span aria-hidden="true">✔<\/span> 지원/,
+    );
+    expect(html).toMatch(
+      /토큰 사용량 <span class="badge tone-off"><span aria-hidden="true">✖<\/span> 지원 안 함/,
+    );
+    for (const control of ['일시정지', '재개', '취소']) {
+      expect(html).toMatch(
+        new RegExp(
+          `${control} <span class="badge tone-off"><span aria-hidden="true">✖</span> 지원 안 함`,
+        ),
+      );
+    }
+    // No button or link: controls are text only.
+    expect(html).not.toMatch(/<button|<a /);
+    expect(html).toContain('adapter 0.1.0');
+  });
+
+  it('never shows an adapter-supported control as an available action', () => {
+    const html = renderToStaticMarkup(
+      <ConnectionList
+        connections={[
+          connection({
+            modes: { attached: true, managed: false },
+            events: [],
+            controls: { pause: 'supported', resume: 'conditional', cancel: 'unsupported' },
+            features: {
+              subagents: false,
+              toolEvents: false,
+              messageEvents: false,
+              tokenUsage: false,
+              artifacts: false,
+              replay: false,
+              reconciliation: false,
+            },
+          }),
+        ]}
+      />,
+    );
+    expect(html).toContain('Adapter 지원 · HQ 제어 없음');
+    expect(html).toContain('Adapter 조건부 · HQ 제어 없음');
+    expect(html).not.toMatch(/일시정지 <span class="badge tone-ok"/);
+  });
+
+  it('renders source-declared version strings as text only (security T5)', () => {
+    const html = renderToStaticMarkup(
+      <ConnectionList
+        connections={[
+          connection({
+            adapterVersion: '<img src=x onerror=alert(1)>',
+            runtimeVersion: '<script>x</script>',
+            modes: { attached: true, managed: false },
+            events: [],
+            controls: { pause: 'unsupported', resume: 'unsupported', cancel: 'unsupported' },
+            features: {
+              subagents: false,
+              toolEvents: false,
+              messageEvents: false,
+              tokenUsage: false,
+              artifacts: false,
+              replay: false,
+              reconciliation: false,
+            },
+          }),
+        ]}
+      />,
+    );
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain(
+      'adapter &lt;img src=x onerror=alert(1)&gt; · runtime &lt;script&gt;x&lt;/script&gt;',
+    );
   });
 });
