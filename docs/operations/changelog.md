@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-308 최근 N건·가상화 (PR)
+- [Changed] Dashboard Timeline이 최근 200건부터 시작하고 `headCursor`부터 실시간 수신, "이전 더 보기", 긴 목록 가상화. 10만 건 첫 표시 3.8~16.3 s → 0.15~0.39 s. TD-010 Closed
+
 ## 2026-12-10 — HQ-307 원본 Event (Developer Mode) (PR)
 - [Added] Developer Mode 토글, `/events/[storeSequence]` 원본 Event 보기, Agent 상태·Trace span·Timeline의 근거 Event 링크
 

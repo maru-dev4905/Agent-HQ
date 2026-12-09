@@ -442,3 +442,30 @@ test('raw events: hidden until Developer Mode, then reachable from agent state a
   await expect(page.getByLabel('저장된 Event JSON')).toHaveCount(0);
   await expect(page.getByText('원본 Event는 Developer Mode에서만 보여 줍니다.')).toBeVisible();
 });
+
+test('long log: recent events first, older ones on demand, then live, with nothing missed (HQ-308)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  let sent = 0;
+  for (let seed = 1; sent <= 250; seed += 1) {
+    sent += await simulate(['--scenario', 'delegation', '--seed', String(seed)], connection);
+  }
+  await page.goto('/');
+  await expect(page.getByText('실시간 수신 중')).toBeVisible();
+  const list = page.locator('ol.timeline');
+  // Only the most recent 200 at first.
+  await expect(list).toHaveAttribute('data-total', '200');
+  const more = page.getByRole('button', { name: /이전 Event 200건 더 보기/ });
+  while (await more.isVisible()) await more.click();
+  // Everything, once: the virtual list reports its size to assistive technology too.
+  await expect(list).toHaveAttribute('data-total', String(sent));
+  await expect(list.locator('li').first()).toHaveAttribute('aria-setsize', String(sent));
+  // Rows in the DOM stay proportional to the window.
+  expect(await list.locator('li').count()).toBeLessThan(40);
+
+  // The stream continues from the head: a new run adds exactly its events.
+  const added = await simulate(['--scenario', 'single-agent', '--seed', '99'], connection);
+  await expect(list).toHaveAttribute('data-total', String(sent + added));
+});

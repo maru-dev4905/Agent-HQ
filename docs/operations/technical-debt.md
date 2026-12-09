@@ -111,13 +111,14 @@
 - Created / Updated: 2026-11-25
 
 ### TD-010 — Dashboard Timeline이 매 연결마다 로그 전체를 replay한다
-- Status / Priority: Open / Low
+- Status / Priority: Closed / Low (2026-12-10, HQ-308)
 - Description: Dashboard는 SSE를 `?after=0`으로 열어 전체 로그를 받고, 화면에는 최근 200건만 남긴다. "최근 N건부터" 읽는 API가 없기 때문이다.
 - Impact: 로그가 커지면 페이지를 열 때 전송량과 시간이 늘어난다. 개발용 v0에서는 문제없다.
 - Proposed Solution: Query API에 "head 기준 최근 N건" 조회(예: `before` cursor)를 추가하고, 스트림은 그 cursor부터 연다 (M3 Operations Dashboard).
 - Verification Method: 이벤트 10만 건 로그에서 Dashboard 첫 표시 시간 측정.
 - Related Tasks: HQ-109, HQ-112
-- Created / Updated: 2026-11-25
+- Resolution: Dashboard가 `before=head`로 최근 200건을 받고 `headCursor`부터 SSE를 연다. 과거는 "이전 더 보기"로 읽는다. 10만 건 로그에서 첫 표시 3.8~16.3 s → 0.15~0.39 s([RES-005 §8](../research/RES-005-load-measurement.md#8-dashboard-첫-표시-hq-308-td-010-2026-12-10))
+- Created / Updated: 2026-11-25 / 2026-12-10
 
 ### TD-011 — hook 명령이 저장소 `dist` 모듈을 실행한다 (ADR-0007 §1과 차이)
 - Status / Priority: Open / Medium

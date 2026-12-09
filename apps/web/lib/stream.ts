@@ -66,9 +66,14 @@ export class WorkspaceStream {
 
   /** Starts over from the beginning of the log (after a reset). */
   reset(): void {
+    this.restart(0n);
+  }
+
+  /** Closes the current stream and opens a new one after `after` (HQ-308: from headCursor). */
+  restart(after: bigint): void {
     this.closeSource();
     this.attempt = 0;
-    this.start(0n);
+    this.start(after);
   }
 
   stop(): void {
