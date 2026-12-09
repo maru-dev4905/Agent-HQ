@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ConnectionList } from './connections';
 import { AgentRoster } from './roster';
 import { EventTimeline } from './timeline';
+import { EventDetail } from './event-detail';
 import { ToolCallList } from './tool-calls';
 
 // Strings an agent could put in its name, task title or tool summary (HQ-109 AC, security T5).
@@ -56,6 +57,7 @@ describe('rendering agent content', () => {
           <AgentRoster agents={[agent(text)]} tasks={[]} staleThresholdMs={60_000} now={0} />,
         ) +
         renderToStaticMarkup(<EventTimeline events={[event(text)]} agents={[agent(text)]} />) +
+        renderToStaticMarkup(<EventDetail event={{ ...event(text), type: text }} />) +
         renderToStaticMarkup(
           <ToolCallList
             truncated={false}

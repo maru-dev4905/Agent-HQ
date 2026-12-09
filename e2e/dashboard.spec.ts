@@ -395,3 +395,50 @@ test('trace: a missing range is shown once, between the spans around it (HQ-306)
     expect(outer.end).toBeGreaterThanOrEqual(hole.start);
   }
 });
+
+test('raw events: hidden until Developer Mode, then reachable from agent state and trace spans (HQ-307)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  await openDashboard(page);
+  const sent = await simulate(['--scenario', 'delegation', '--seed', '1'], connection);
+  await expect(timelineItems(page)).toHaveCount(sent);
+
+  // Off by default: no raw links anywhere.
+  await expect(page.locator('a.evidence')).toHaveCount(0);
+  await page.getByLabel('Developer Mode (원본 Event)').check();
+  await expect(page.locator('a.evidence').first()).toBeVisible();
+
+  // From the agent's current state to the event it rests on.
+  await agentRow(page, 'worker').getByRole('link', { name: 'worker' }).click();
+  await page.getByRole('link', { name: /상태의 근거 Event #\d+/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /원본 Event #\d+/ })).toBeVisible();
+  const raw = page.getByLabel('저장된 Event JSON');
+  // worker completed last: its status rests on agent.completed.
+  await expect(raw).toContainText('"type": "agent.completed"');
+  const seq = /#(\d+)/.exec(
+    (await page.getByRole('heading', { level: 1 }).textContent()) ?? '',
+  )?.[1];
+  const { events } = (await (
+    await page.request.get(`${API_PATH}/events?after=${BigInt(seq!) - 1n}&limit=1`)
+  ).json()) as { events: { storeSequence: string; type: string }[] };
+  expect(events[0]).toMatchObject({ storeSequence: seq, type: 'agent.completed' });
+
+  // From a trace span.
+  await page
+    .getByRole('navigation', { name: '주 메뉴' })
+    .getByRole('link', { name: 'Trace' })
+    .click();
+  await page.getByRole('link', { name: /delegation/ }).click();
+  const toolRow = page.locator('[data-kind="tool"]').first();
+  await toolRow.getByRole('link', { name: /근거 Event #\d+/ }).click();
+  await expect(page.getByLabel('저장된 Event JSON')).toContainText('"type": "tool.call.');
+
+  // The preference is remembered; turning it off hides raw data again.
+  await page.reload();
+  await expect(page.getByLabel('저장된 Event JSON')).toBeVisible();
+  await page.getByLabel('Developer Mode (원본 Event)').first().uncheck();
+  await expect(page.getByLabel('저장된 Event JSON')).toHaveCount(0);
+  await expect(page.getByText('원본 Event는 Developer Mode에서만 보여 줍니다.')).toBeVisible();
+});

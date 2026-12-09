@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { agentLook, taskLook, toolLook, type StatusLook } from '../../lib/status';
 import { buildTrace, type TraceRow } from '../../lib/trace';
 import { StatusBadge } from '../components/status-badge';
+import { EvidenceLink } from '../developer-mode';
 import { useWorkspace } from '../workspace';
 import { MAX_PAGES, useSessionData, useSessions, type SessionRef } from './use-trace';
 
@@ -86,7 +87,8 @@ function Row({ row, from, to }: { row: TraceRow; from: number; to: number }) {
               : `${time(row.start)} → ${open ? '…' : time(row.end)}`}
             {duration !== null && ` · ${duration}`}
           </span>
-        )}
+        )}{' '}
+        <EvidenceLink sequence={row.evidence} label="근거 Event" />
       </div>
       {!heading && (
         <div className="trace-track" aria-hidden="true">

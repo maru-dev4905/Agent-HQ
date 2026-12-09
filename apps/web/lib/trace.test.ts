@@ -1,6 +1,6 @@
 import type { EventView, ToolCallView } from '@agent-hq/contracts';
 import { describe, expect, it } from 'vitest';
-import { buildTrace } from './trace';
+import { buildTrace, statusEvidence } from './trace';
 
 let n = 0;
 const T = (s: number) => new Date(Date.UTC(2026, 11, 10, 0, 0, s)).toISOString();
@@ -209,5 +209,28 @@ describe('buildTrace', () => {
       'agent:main:idle:closed',
       '  gap:bridge_quarantined:gap:closed',
     ]);
+  });
+
+  it('points each span at the event its status rests on (HQ-307)', () => {
+    const events = delegation();
+    const trace = buildTrace({ events, toolCalls: tools });
+    const byLabel = new Map(trace.rows.map((r) => [r.label, r.evidence]));
+    const seqOf = (type: string, agent: string) =>
+      events.find((e) => e.type === type && e.agentInstanceId === `id_${agent}`)!.storeSequence;
+    expect(byLabel.get('worker')).toBe(seqOf('agent.completed', 'worker'));
+    expect(byLabel.get('main')).toBe(seqOf('agent.connected', 'main'));
+    expect(byLabel.get('Feature')).toBe(
+      events.find((e) => e.type === 'task.completed')!.storeSequence,
+    );
+    expect(byLabel.get('w1')).toBe('1'); // the tool call's lastStoreSequence
+  });
+
+  it('finds the latest status event of an agent, in projector order', () => {
+    const connected = ev('agent.connected', 0, 'main', { agentName: 'main' });
+    const working = ev('agent.status.changed', 5, 'main', { status: 'working' });
+    const tool = ev('tool.call.started', 6, 'main', { toolName: 'Bash', externalToolCallId: 'x' });
+    const late = ev('agent.status.changed', 3, 'main', { status: 'waiting' }); // arrives last
+    expect(statusEvidence([connected, working, tool, late])).toBe(working.storeSequence);
+    expect(statusEvidence([tool])).toBeNull();
   });
 });

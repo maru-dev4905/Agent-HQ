@@ -1,5 +1,6 @@
 import type { AgentView, EventView } from '@agent-hq/contracts';
 import { isGap, summarize } from '../../lib/events';
+import { EvidenceLink } from '../developer-mode';
 
 export function EventTimeline(props: { events: EventView[]; agents: AgentView[] }) {
   if (props.events.length === 0) return <p className="empty">아직 받은 Event가 없습니다.</p>;
@@ -20,7 +21,9 @@ export function EventTimeline(props: { events: EventView[]; agents: AgentView[] 
               ? ''
               : (names.get(event.agentInstanceId) ?? event.agentInstanceId)}
           </span>
-          <span className="summary">{summarize(event)}</span>
+          <span className="summary">
+            {summarize(event)} <EvidenceLink sequence={event.storeSequence} label="원본" />
+          </span>
         </li>
       ))}
     </ol>

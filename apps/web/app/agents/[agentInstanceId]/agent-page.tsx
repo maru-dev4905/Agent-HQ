@@ -12,7 +12,9 @@ import {
   taskLook,
   unknownReason,
 } from '../../../lib/status';
+import { statusEvidence } from '../../../lib/trace';
 import { Capabilities } from '../../components/connections';
+import { EvidenceLink } from '../../developer-mode';
 import { StatusBadge } from '../../components/status-badge';
 import { EventTimeline } from '../../components/timeline';
 import { ToolCallList } from '../../components/tool-calls';
@@ -105,6 +107,7 @@ export function AgentPage() {
   const current = tasks.filter((t) => !FINISHED_TASK.has(t.status));
   const past = tasks.filter((t) => FINISHED_TASK.has(t.status));
   const explicitDisconnect = agent.observedStatus === 'disconnected';
+  const evidence = statusEvidence(data.events);
   const reasons = [
     unknown,
     stale,
@@ -138,6 +141,13 @@ export function AgentPage() {
             ))}
           </ul>
         )}
+        <p>
+          {/* Within the agent's recent events; otherwise its latest event. */}
+          <EvidenceLink
+            sequence={evidence ?? agent.lastStoreSequence}
+            label={evidence === null ? '마지막 Event' : '상태의 근거 Event'}
+          />
+        </p>
         {agent.rawStatus !== null && !explicitDisconnect && (
           <p className="sub">원본 상태: {agent.rawStatus}</p>
         )}
