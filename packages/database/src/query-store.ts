@@ -227,7 +227,8 @@ export function createQueryStore(db: DatabaseClient): QueryStore {
         FROM summary s
         LEFT JOIN main_agent m
           ON m.connection_id = s.connection_id AND m.external_session_id = s.external_session_id
-        LEFT JOIN agent_current_state a ON a.agent_instance_id = m.agent_instance_id
+        LEFT JOIN agent_current_state a
+          ON a.agent_instance_id = m.agent_instance_id AND a.workspace_id = ${workspaceId}
         WHERE s.event_count > 0
         ORDER BY s.last_received_at DESC, s.connection_id, s.external_session_id
         LIMIT ${request.limit}
@@ -281,7 +282,8 @@ export function createQueryStore(db: DatabaseClient): QueryStore {
         )
         SELECT m.connection_id, m.external_session_id
         FROM main_agent m
-        JOIN agent_current_state a ON a.agent_instance_id = m.agent_instance_id
+        JOIN agent_current_state a
+          ON a.agent_instance_id = m.agent_instance_id AND a.workspace_id = ${workspaceId}
         WHERE a.last_event_type = 'agent.disconnected'
       `;
       return new Set(

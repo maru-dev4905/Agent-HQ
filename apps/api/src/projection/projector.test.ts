@@ -475,4 +475,38 @@ describe('projector — tool calls (HQ-303)', () => {
       endedAt: '2026-01-01T00:00:10.000Z',
     });
   });
+
+  it('between two real results the newer one wins, in every order', () => {
+    const failed = event(2, {
+      type: 'tool.call.failed',
+      occurredAt: '2026-01-01T00:00:30.000Z',
+      payload: { ...call, errorCode: 'boom' },
+    });
+    const events = [completed(1, '2026-01-01T00:00:20.000Z'), failed];
+    expect(outcomes(events).size).toBe(1);
+    expect(only(events)[0]).toMatchObject({
+      status: 'failed',
+      errorCode: 'boom',
+      durationMs: null,
+    });
+  });
+
+  it('keeps the newest session and agent when a call ID is reused (documented limit)', () => {
+    const moved = {
+      ...started(2, '2026-01-01T00:00:10.000Z'),
+      source: { adapterId: 'test', runtime: 'test', externalSessionId: 's2' },
+      agentInstanceId: 'agent_2',
+    } as StoredEvent;
+    const events = [
+      event(1, {
+        type: 'tool.call.started',
+        occurredAt: '2026-01-01T00:00:00.000Z',
+        session: 's1',
+        payload: call,
+      }),
+      moved,
+    ];
+    expect(outcomes(events).size).toBe(1);
+    expect(only(events)[0]).toMatchObject({ externalSessionId: 's2', agentInstanceId: 'agent_2' });
+  });
 });

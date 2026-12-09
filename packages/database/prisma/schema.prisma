@@ -48,9 +48,9 @@ model Connection {
   events         Event[]
   agentInstances AgentInstance[]
   tasks          Task[]
+  toolCalls      ToolCallState[]
 
   /// Lets child rows reference (id, workspaceId) so a connection can never be used by another workspace.
-  toolCalls ToolCallState[]
 
   @@unique([id, workspaceId])
   @@index([workspaceId])

@@ -40,3 +40,13 @@
 - Verification Method: 서로게이트가 든 샘플이 `parseIncomingEvent`에서 필드 경로와 함께 거부된다.
 - Related Tasks: HQ-105 (임시 방어), HQ-101 후속
 - Created / Updated: 2026-11-24
+
+### ISS-003 — 통합 테스트 "workspace lock busy → 503"이 부하 중에 한 번 실패했다
+- Status / Priority: Open / Low
+- Description: 2026-12-10 HQ-303 작업 중 `pnpm test:integration`을 돌릴 때 `ingestion.int.test.ts`의 "answers 503 + Retry-After when the workspace lock is busy" 테스트가 한 번 실패했다. 그때 머신 부하가 높았고(load average 8, 전체 실행에 10분 이상), 해당 파일만 다시 돌리면 11개 모두 통과했다. 실패 메시지는 남기지 않았다.
+- Impact: CI나 로컬 Gate가 가끔 거짓 실패할 수 있다.
+- Root Cause: Unknown. 추정: lock을 잡는 쪽과 요청 쪽의 시간 여유가 부하 때 부족하다(확인 안 함).
+- Proposed Solution: 다시 나타나면 실패 출력을 저장하고, 테스트가 시간에 기대는 부분을 확인한다.
+- Verification Method: 부하가 있는 상태에서 해당 파일을 여러 번 반복 실행한다.
+- Related Tasks: HQ-113, HQ-303
+- Created / Updated: 2026-12-10

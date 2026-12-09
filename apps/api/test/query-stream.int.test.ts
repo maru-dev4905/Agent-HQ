@@ -536,6 +536,14 @@ describe('query API', () => {
     expect(
       (await app.inject({ method: 'GET', url: '/workspaces/nope/agents' })).json(),
     ).toMatchObject({ error: { code: 'NOT_FOUND' } });
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/workspaces/nope/tool-calls?connectionId=c&externalSessionId=s',
+        })
+      ).statusCode,
+    ).toBe(404);
     await connect();
     for (const query of [
       'after=-1',

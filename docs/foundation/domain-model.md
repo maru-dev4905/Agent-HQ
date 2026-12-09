@@ -266,4 +266,5 @@ Workspace(로컬 단일), Project(선택), AgentConnection, AgentInstance, Task(
 - **상태**: `tool.call.started` → `running`, `tool.call.completed` → `completed`, `tool.call.failed` → `failed`. 단 `errorCode: "not_executed"`이면 `not_executed`다(Adapter의 추정, RES-002 §5.4).
 - **근거의 강도**: 실제 결과(`completed`·`failed`) > `not_executed` > `running`. 강도가 높은 이벤트가 이기고, 같은 강도에서는 Projector 전순서(isNewer)로 더 새로운 것이 이긴다. 그래서 늦게 온 실제 결과는 소스 시각과 관계없이 `not_executed`를 바꾼다. `notExecutedAt`은 남는다. 이 비교도 전순서이므로 도착 순서와 무관하다.
 - **상태를 정한 이벤트가 함께 정하는 값**: `errorCode`, `endedAt`(소스 시각), `durationMs`(payload 그대로. 시각 차이로 계산하지 않는다).
+- **한계**: 같은 Connection에서 서로 다른 Agent가 같은 호출 ID를 보내면 한 행으로 합쳐지고, Agent·세션은 가장 새로운 이벤트의 값을 따른다(순서와 무관). 런타임 호출 ID가 유일하다는 가정이다(Claude Code `toolu_…`).
 - **`unfinished`**: 저장하지 않고 조회할 때 계산한다. `running`이고 그 세션의 메인 Agent(Projector 순서로 첫 `agent.connected`)가 마지막으로 `agent.disconnected`를 보냈으면 `unfinished`다. subagent의 호출도 세션의 메인 Agent로 판단한다. SIGKILL로 끝난 세션은 판단하지 못한다(TD-012).
