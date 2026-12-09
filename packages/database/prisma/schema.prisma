@@ -27,19 +27,19 @@ model Workspace {
 
 /// Runtime or bridge connection (spec domain-model AgentConnection). HQ-103 adds auth columns.
 model Connection {
-  id              String    @id
-  workspaceId     String    @map("workspace_id")
-  adapterId       String    @map("adapter_id")
-  runtime         String
-  displayName     String?   @map("display_name")
+  id                     String    @id
+  workspaceId            String    @map("workspace_id")
+  adapterId              String    @map("adapter_id")
+  runtime                String
+  displayName            String?   @map("display_name")
   /// pending | connected | degraded | disconnected | error (spec domain-model §4)
-  status          String    @default("pending")
+  status                 String    @default("pending")
   /// SHA-256 of the connection token; the token itself is never stored (HQ-103).
-  tokenHash       String    @unique @map("token_hash")
-  tokenExpiresAt  DateTime  @map("token_expires_at") @db.Timestamptz(3)
-  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
-  lastHeartbeatAt DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  tokenHash              String    @unique @map("token_hash")
+  tokenExpiresAt         DateTime  @map("token_expires_at") @db.Timestamptz(3)
+  revokedAt              DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastHeartbeatAt        DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Latest capability snapshot declared by the source (HQ-208/209); null = never declared.
   capabilities           Json?     @map("capabilities")
   capabilitiesReportedAt DateTime? @map("capabilities_reported_at") @db.Timestamptz(3)
@@ -48,8 +48,10 @@ model Connection {
   events         Event[]
   agentInstances AgentInstance[]
   tasks          Task[]
+  toolCalls      ToolCallState[]
 
   /// Lets child rows reference (id, workspaceId) so a connection can never be used by another workspace.
+
   @@unique([id, workspaceId])
   @@index([workspaceId])
   @@map("connections")
@@ -66,6 +68,7 @@ model AgentInstance {
   workspace  Workspace          @relation(fields: [workspaceId], references: [id])
   connection Connection         @relation(fields: [connectionId, workspaceId], references: [id, workspaceId])
   state      AgentCurrentState?
+  toolCalls  ToolCallState[]
 
   @@unique([workspaceId, connectionId, externalAgentId])
   /// Lets read models reference (id, workspaceId) so a row can never belong to another workspace.
@@ -211,4 +214,33 @@ model TaskCurrentState {
   @@unique([taskId, workspaceId])
   @@index([workspaceId])
   @@map("task_current_state")
+}
+
+/// Current state of one tool call (HQ-303), keyed by connection and the runtime's call ID.
+/// Rebuilt by replay like the other read models; `unfinished` is derived when read.
+model ToolCallState {
+  connectionId       String    @map("connection_id")
+  externalToolCallId String    @map("external_tool_call_id")
+  workspaceId        String    @map("workspace_id")
+  externalSessionId  String?   @map("external_session_id")
+  agentInstanceId    String    @map("agent_instance_id")
+  toolName           String    @map("tool_name")
+  serverName         String?   @map("server_name")
+  status             String
+  errorCode          String?   @map("error_code")
+  startedAt          DateTime? @map("started_at") @db.Timestamptz(3)
+  endedAt            DateTime? @map("ended_at") @db.Timestamptz(3)
+  /// As reported by the runtime; bigint because the event schema does not bound it.
+  durationMs         BigInt?   @map("duration_ms")
+  notExecutedAt      DateTime? @map("not_executed_at") @db.Timestamptz(3)
+  lastStoreSequence  BigInt    @map("last_store_sequence")
+  orderKeys          Json      @map("order_keys")
+
+  connection    Connection    @relation(fields: [connectionId, workspaceId], references: [id, workspaceId])
+  agentInstance AgentInstance @relation(fields: [agentInstanceId, workspaceId], references: [id, workspaceId])
+
+  @@id([connectionId, externalToolCallId])
+  @@index([workspaceId, agentInstanceId, lastStoreSequence])
+  @@index([workspaceId, connectionId, externalSessionId, lastStoreSequence])
+  @@map("tool_call_state")
 }

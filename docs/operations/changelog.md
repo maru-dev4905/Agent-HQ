@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-303 Tool 호출 Read Model (PR)
+- [Added] Read Model `tool_call_state`(migration), `GET …/tool-calls`(`unfinished`는 조회 시 계산), domain-model N6
+
 ## 2026-12-10 — HQ-302 Query 구현 (PR)
 - [Added] `GET …/agents/:id`, `GET …/sessions`, Event 필터·`before=head`(headCursor), 인덱스 migration `events_agent_index`
 

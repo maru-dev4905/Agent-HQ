@@ -7,8 +7,14 @@ import {
   eventViewSchema,
   sessionListSchema,
   taskListSchema,
+  toolCallListSchema,
 } from '@agent-hq/contracts';
-import { createConnectionStore, createDatabaseClient, createEventStore } from '@agent-hq/database';
+import {
+  createConnectionStore,
+  createDatabaseClient,
+  createEventStore,
+  readProjections,
+} from '@agent-hq/database';
 import { generate } from '@agent-hq/simulator';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
@@ -18,6 +24,7 @@ import { runAdmin } from '../src/admin/cli.js';
 import { AppModule } from '../src/app.module.js';
 import { loadConfig } from '../src/config.js';
 import { createHttpAdapter } from '../src/http/fastify.js';
+import { replayProjections } from '../src/projection/projection.service.js';
 import { StreamService } from '../src/realtime/stream.service.js';
 
 const databaseUrl = process.env['TEST_DATABASE_URL'];
@@ -413,10 +420,130 @@ describe('query API', () => {
     expect(one.sessions).toHaveLength(1);
   });
 
+  it('serves tool calls with unfinished, late results after not_executed, and replay equality (HQ-303)', async () => {
+    const token = await connect();
+    let n = 0;
+    const at = (second: number) => new Date(Date.UTC(2026, 10, 20, 5, 0, second)).toISOString();
+    const event = (
+      type: string,
+      second: number,
+      payload: Record<string, unknown>,
+      session = 'sess_tools',
+    ) => {
+      n += 1;
+      return {
+        schemaVersion: 1,
+        type,
+        occurredAt: at(second),
+        source: {
+          adapterId: 'simulator',
+          runtime: 'simulator',
+          externalSessionId: session,
+          externalAgentId: `main:${session}`,
+        },
+        correlationId: 'run_tools',
+        idempotencyKey: `tools:${n}`,
+        sequence: n,
+        payload,
+      };
+    };
+    const call = (id: string) => ({ toolName: 'Bash', externalToolCallId: id });
+    // Delivered out of order: the late real result arrives before the not_executed record.
+    await ingest(token, [
+      event('agent.connected', 0, { agentName: 'main' }),
+      event('tool.call.started', 1, call('toolu_open')),
+      event('tool.call.started', 2, call('toolu_late')),
+      event('tool.call.completed', 9, { ...call('toolu_late'), durationMs: 7000 }),
+    ]);
+    await ingest(token, [
+      event('tool.call.failed', 5, { ...call('toolu_late'), errorCode: 'not_executed' }),
+      event('tool.call.started', 3, { ...call('toolu_mcp'), serverName: 'files' }),
+      event('tool.call.failed', 4, {
+        ...call('toolu_mcp'),
+        serverName: 'files',
+        errorCode: 'boom',
+      }),
+    ]);
+
+    const read = async (query: string) =>
+      toolCallListSchema.parse(
+        (await app.inject({ method: 'GET', url: `/workspaces/local/tool-calls?${query}` })).json(),
+      );
+    const agents = agentListSchema.parse(
+      (await app.inject({ method: 'GET', url: '/workspaces/local/agents' })).json(),
+    ).agents;
+    const main = agents[0]!;
+    const byAgent = await read(`agentInstanceId=${main.agentInstanceId}`);
+    expect(byAgent.truncated).toBe(false);
+    const status = (list: typeof byAgent) =>
+      Object.fromEntries(list.toolCalls.map((c) => [c.externalToolCallId, c.status]));
+    expect(status(byAgent)).toEqual({
+      toolu_open: 'running',
+      toolu_late: 'completed',
+      toolu_mcp: 'failed',
+    });
+    const late = byAgent.toolCalls.find((c) => c.externalToolCallId === 'toolu_late')!;
+    expect(late).toMatchObject({
+      durationMs: 7000,
+      startedAt: at(2),
+      endedAt: at(9),
+      notExecutedAt: at(5),
+      errorCode: null,
+      externalSessionId: 'sess_tools',
+    });
+    expect(byAgent.toolCalls.find((c) => c.externalToolCallId === 'toolu_mcp')).toMatchObject({
+      serverName: 'files',
+      errorCode: 'boom',
+    });
+    // Newest change first.
+    const seqs = byAgent.toolCalls.map((c) => BigInt(c.lastStoreSequence));
+    expect([...seqs].sort((a, b) => (a > b ? -1 : 1))).toEqual(seqs);
+
+    // Session scope, limit and truncation.
+    const session = `connectionId=${main.connectionId}&externalSessionId=sess_tools`;
+    expect(status(await read(session))).toEqual(status(byAgent));
+    const one = await read(`${session}&limit=1`);
+    expect(one.toolCalls).toHaveLength(1);
+    expect(one.truncated).toBe(true);
+
+    // The session's main agent disconnects: the call that never finished is unfinished.
+    await ingest(token, [event('agent.disconnected', 10, { reason: 'session_end' })]);
+    expect(status(await read(session))).toMatchObject({
+      toolu_open: 'unfinished',
+      toolu_late: 'completed',
+    });
+
+    // Scope must be exactly one of agent / connection + session.
+    for (const bad of [
+      '',
+      `agentInstanceId=x&connectionId=${main.connectionId}`,
+      'connectionId=c',
+    ]) {
+      expect(
+        (await app.inject({ method: 'GET', url: `/workspaces/local/tool-calls?${bad}` }))
+          .statusCode,
+      ).toBe(400);
+    }
+
+    // Live == replay.
+    const live = await readProjections(db, 'local');
+    expect(live.toolCalls).toHaveLength(3);
+    await replayProjections(eventStore, 'local');
+    expect(await readProjections(db, 'local')).toEqual(live);
+  });
+
   it('rejects unknown workspaces, invalid queries and foreign Host or Origin', async () => {
     expect(
       (await app.inject({ method: 'GET', url: '/workspaces/nope/agents' })).json(),
     ).toMatchObject({ error: { code: 'NOT_FOUND' } });
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/workspaces/nope/tool-calls?connectionId=c&externalSessionId=s',
+        })
+      ).statusCode,
+    ).toBe(404);
     await connect();
     for (const query of [
       'after=-1',

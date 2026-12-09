@@ -1,6 +1,11 @@
-import type { AgentStateRow, StoredEvent, TaskStateRow } from '@agent-hq/database';
+import type {
+  AgentStateRow,
+  StoredEvent,
+  TaskStateRow,
+  ToolCallStateRow,
+} from '@agent-hq/database';
 import type { IncomingAgentEvent } from '@agent-hq/events';
-import { projectAgent, projectTask } from './projector.js';
+import { projectAgent, projectTask, projectToolCall } from './projector.js';
 
 /**
  * Turns a simulator delivery stream into stored events the way ingestion will (HQ-105):
@@ -39,7 +44,13 @@ export function storeStream(
 export function foldAll(events: StoredEvent[]) {
   const agents = new Map<string, AgentStateRow>();
   const tasks = new Map<string, TaskStateRow>();
+  const toolCalls = new Map<string, ToolCallStateRow>();
   for (const event of events) {
+    if (event.type.startsWith('tool.call.')) {
+      const id = `${event.connectionId}/${(event.payload as { externalToolCallId: string }).externalToolCallId}`;
+      const next = projectToolCall(toolCalls.get(id) ?? null, event);
+      if (next !== null) toolCalls.set(id, next);
+    }
     if (event.agentInstanceId !== undefined) {
       const next = projectAgent(agents.get(event.agentInstanceId) ?? null, event);
       if (next !== null) agents.set(next.agentInstanceId, next);
@@ -49,7 +60,7 @@ export function foldAll(events: StoredEvent[]) {
       if (next !== null) tasks.set(next.taskId, next);
     }
   }
-  return { agents, tasks };
+  return { agents, tasks, toolCalls };
 }
 
 /**
@@ -70,5 +81,8 @@ export function publicView(models: ReturnType<typeof foldAll>) {
       .map(strip)
       .sort((a, b) => a.agentInstanceId.localeCompare(b.agentInstanceId)),
     tasks: [...models.tasks.values()].map(strip).sort((a, b) => a.taskId.localeCompare(b.taskId)),
+    toolCalls: [...models.toolCalls.values()]
+      .map(({ orderKeys: _o, lastStoreSequence: _l, ...rest }) => rest)
+      .sort((a, b) => a.externalToolCallId.localeCompare(b.externalToolCallId)),
   };
 }

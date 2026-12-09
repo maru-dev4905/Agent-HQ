@@ -61,6 +61,7 @@ export type {
   OrderKey,
   ProjectionTransaction,
   TaskStateRow,
+  ToolCallStateRow,
 } from './projection-store.js';
 
 export { createConnectionStore } from './connection-store.js';
@@ -75,8 +76,11 @@ export type {
   EventFilter,
   EventPageRequest,
   QueryStore,
+  SessionKey,
   SessionRequest,
   SessionRow,
+  ToolCallRequest,
 } from './query-store.js';
+export { sessionKey } from './query-store.js';
 export { createGapStore } from './gap-store.js';
 export type { GapStore, SequenceGap } from './gap-store.js';

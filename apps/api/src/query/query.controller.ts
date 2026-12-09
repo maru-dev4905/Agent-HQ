@@ -6,6 +6,7 @@ import {
   type ConnectionList,
   type EventPage,
   type SessionList,
+  type ToolCallList,
   type TaskList,
 } from '@agent-hq/contracts';
 import { QueryService } from './query.service.js';
@@ -55,5 +56,14 @@ export class QueryController {
     @Query() query: unknown,
   ): Promise<SessionList> {
     return this.query.sessions(workspaceId, query);
+  }
+
+  @Get(QUERY_PATHS.toolCalls)
+  @Header('Cache-Control', 'no-store')
+  toolCalls(
+    @Param('workspaceId') workspaceId: string,
+    @Query() query: unknown,
+  ): Promise<ToolCallList> {
+    return this.query.toolCalls(workspaceId, query);
   }
 }

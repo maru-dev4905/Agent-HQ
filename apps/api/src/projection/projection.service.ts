@@ -6,9 +6,10 @@ import type {
   ProjectionTransaction,
   StoredEvent,
   TaskStateRow,
+  ToolCallStateRow,
 } from '@agent-hq/database';
 import { EVENT_STORE } from '../tokens.js';
-import { projectAgent, projectConnectionLoss, projectTask } from './projector.js';
+import { projectAgent, projectConnectionLoss, projectTask, projectToolCall } from './projector.js';
 
 const REPLAY_PAGE = 1000;
 const REPLAY_TIMEOUT_MS = 10 * 60_000;
@@ -25,9 +26,15 @@ export type ProjectionAccess = Pick<
   | 'putAgent'
   | 'getTask'
   | 'putTask'
+  | 'getToolCall'
+  | 'putToolCall'
   | 'listAgentsOfConnection'
   | 'lastConnectionLossBefore'
 >;
+
+/** Map key of a tool call: connection and runtime call ID (JSON keeps any characters apart). */
+const toolCallKey = (connectionId: string, externalToolCallId: string) =>
+  JSON.stringify([connectionId, externalToolCallId]);
 
 const isConnectionLoss = (event: StoredEvent) =>
   event.type === 'connection.health.changed' && event.payload.status === 'disconnected';
@@ -56,6 +63,11 @@ export async function applyToProjections(
     const next = projectTask(await access.getTask(event.taskId), event);
     if (next !== null) await access.putTask(next);
   }
+  if (event.type.startsWith('tool.call.')) {
+    const id = (event.payload as { externalToolCallId: string }).externalToolCallId;
+    const next = projectToolCall(await access.getToolCall(event.connectionId, id), event);
+    if (next !== null) await access.putToolCall(next);
+  }
   if (isConnectionLoss(event)) {
     for (const agent of await access.listAgentsOfConnection(event.connectionId)) {
       const next = projectConnectionLoss(agent, event);
@@ -79,6 +91,8 @@ export class BatchProjections implements ProjectionAccess {
   private readonly tasks = new Map<string, TaskStateRow | null>();
   private readonly dirtyAgents = new Set<string>();
   private readonly dirtyTasks = new Set<string>();
+  private readonly toolCalls = new Map<string, ToolCallStateRow | null>();
+  private readonly dirtyToolCalls = new Set<string>();
 
   constructor(private readonly db: ProjectionTransaction) {}
 
@@ -104,6 +118,21 @@ export class BatchProjections implements ProjectionAccess {
     return Promise.resolve();
   }
 
+  async getToolCall(connectionId: string, externalToolCallId: string) {
+    const id = toolCallKey(connectionId, externalToolCallId);
+    if (!this.toolCalls.has(id)) {
+      this.toolCalls.set(id, await this.db.getToolCall(connectionId, externalToolCallId));
+    }
+    return this.toolCalls.get(id) ?? null;
+  }
+
+  putToolCall(row: ToolCallStateRow) {
+    const id = toolCallKey(row.connectionId, row.externalToolCallId);
+    this.toolCalls.set(id, row);
+    this.dirtyToolCalls.add(id);
+    return Promise.resolve();
+  }
+
   /** Stored rows of the connection, with rows changed or created in this batch taking over. */
   async listAgentsOfConnection(connectionId: string) {
     const merged = new Map<string, AgentStateRow>();
@@ -124,8 +153,10 @@ export class BatchProjections implements ProjectionAccess {
   async flush(): Promise<void> {
     for (const id of this.dirtyAgents) await this.db.putAgent(this.agents.get(id)!);
     for (const id of this.dirtyTasks) await this.db.putTask(this.tasks.get(id)!);
+    for (const id of this.dirtyToolCalls) await this.db.putToolCall(this.toolCalls.get(id)!);
     this.dirtyAgents.clear();
     this.dirtyTasks.clear();
+    this.dirtyToolCalls.clear();
   }
 }
 
@@ -133,6 +164,7 @@ export class BatchProjections implements ProjectionAccess {
 class MemoryProjections implements ProjectionAccess {
   readonly agents = new Map<string, AgentStateRow>();
   readonly tasks = new Map<string, TaskStateRow>();
+  readonly toolCalls = new Map<string, ToolCallStateRow>();
   /** Latest loss (server time) per connection among the events folded so far. */
   private readonly losses = new Map<string, string>();
 
@@ -148,6 +180,15 @@ class MemoryProjections implements ProjectionAccess {
   }
   putTask(row: TaskStateRow) {
     this.tasks.set(row.taskId, row);
+    return Promise.resolve();
+  }
+  getToolCall(connectionId: string, externalToolCallId: string) {
+    return Promise.resolve(
+      this.toolCalls.get(toolCallKey(connectionId, externalToolCallId)) ?? null,
+    );
+  }
+  putToolCall(row: ToolCallStateRow) {
+    this.toolCalls.set(toolCallKey(row.connectionId, row.externalToolCallId), row);
     return Promise.resolve();
   }
   listAgentsOfConnection(connectionId: string) {
@@ -192,7 +233,11 @@ export async function replayProjections(events: EventStore, workspaceId: string)
         after = last.storeSequence;
       }
       await tx.projections.clear();
-      await tx.projections.insertAll([...memory.agents.values()], [...memory.tasks.values()]);
+      await tx.projections.insertAll(
+        [...memory.agents.values()],
+        [...memory.tasks.values()],
+        [...memory.toolCalls.values()],
+      );
       return applied;
     },
     { timeoutMs: REPLAY_TIMEOUT_MS },
