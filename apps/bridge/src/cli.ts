@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { heartbeat, parseApiUrl, register } from './api.js';
 import {
@@ -8,6 +11,17 @@ import {
 } from './credentials.js';
 import { DEFAULT_HEARTBEAT, HeartbeatLoop, type HeartbeatState } from './heartbeat.js';
 import { bridgePaths, checkHome, ensureHome, InsecurePathError, type BridgePaths } from './home.js';
+import {
+  addHooks,
+  globalHasOurHook,
+  HOOK_EVENTS,
+  isUserGlobal,
+  readSettings,
+  removeHooks,
+  snippet,
+  writeSettings,
+  type HookTarget,
+} from './hooks.js';
 import { acquireRunLock, quarantinedCount, runPipeline } from './runtime.js';
 import type { SendOutcome } from './sender.js';
 import { Outbox } from './outbox.js';
@@ -21,14 +35,27 @@ const USAGE = `Usage: agent-hq-bridge <command>
                                   disconnected (revoke it with the admin CLI if needed).
   run                             Keep the connection alive (heartbeat) until stopped.
   status                          Show the pairing and check the Bridge directory.
+  hooks install --settings <file> [--yes]
+                                  Add the Agent HQ hook to a project's Claude Code settings
+                                  (e.g. <project>/.claude/settings.local.json). Shows the
+                                  change and asks first; keeps a backup and other hooks.
+  hooks uninstall --settings <file> [--yes]
+                                  Remove only the Agent HQ hook from that file.
+  hooks print                     Print the settings snippet (for files the tool must not
+                                  write, such as ~/.claude/settings.json).
 The Bridge keeps its files in AGENT_HQ_BRIDGE_HOME (absolute) or ~/.agent-hq/bridge.`;
 
 export interface CliIo {
+  /** Node binary the installed hook runs with (default: this process's). */
+  nodePath?: string;
+  /** Absolute path of the built hook script (default: next to this file). */
+  hookScript?: string;
   env: NodeJS.ProcessEnv;
   userHome: string;
   euid: number;
   stdout: (text: string) => void;
-  readStdin: () => Promise<string>;
+  /** Reads one line; `prompt` is shown first when stdin is a terminal. */
+  readStdin: (prompt?: string) => Promise<string>;
   fetch: typeof fetch;
   now: () => Date;
   /** `run` resolves when this signal fires (SIGINT/SIGTERM in the binary). */
@@ -99,7 +126,7 @@ async function pair(argv: string[], io: CliIo): Promise<void> {
       `already paired as connection ${existing.connectionId}; use --replace to register again (a new connection)`,
     );
   }
-  const code = (await io.readStdin()).split('\n')[0]?.trim() ?? '';
+  const code = (await io.readStdin('Registration code: ')).split('\n')[0]?.trim() ?? '';
   if (code === '') throw new Error('no registration code on stdin');
 
   const result = await register(io.fetch, apiUrl, code);
@@ -250,7 +277,106 @@ function status(io: CliIo): void {
       io.stdout(`lost before first signal: ${unknown} hook signal(s) of sessions HQ never saw\n`);
     }
     io.stdout(`quarantined: ${quarantinedCount(paths)} event(s) refused by HQ (last 30 days)\n`);
+    const script = io.hookScript ?? join(dirname(fileURLToPath(import.meta.url)), 'hook-bin.js');
+    // An installed hook runs this file: without it every hook signal is lost (TD-011).
+    io.stdout(
+      `hook script: ${existsSync(script) ? script : `missing (${script}) — build the Bridge`}\n`,
+    );
   }
+}
+
+function hookTarget(io: CliIo): HookTarget {
+  const paths = checkHome(bridgePaths(io.env, io.userHome), io.euid);
+  if (readCredentials(paths, io.euid) === null) {
+    throw new Error('not paired: run `agent-hq-bridge pair` before installing the hook');
+  }
+  const script = io.hookScript ?? join(dirname(fileURLToPath(import.meta.url)), 'hook-bin.js');
+  if (!existsSync(script)) {
+    throw new Error(`hook script not found at ${script}: build the Bridge first (pnpm build)`);
+  }
+  const node = io.nodePath ?? process.execPath;
+  const major = Number(/^v?(\d+)/.exec(process.version)?.[1] ?? '0');
+  if (io.nodePath === undefined && major < 20) throw new Error('the hook needs Node 20 or newer');
+  return { node, script, home: paths.home };
+}
+
+async function confirm(io: CliIo, yes: boolean): Promise<boolean> {
+  if (yes) return true;
+  const answer =
+    (await io.readStdin('Apply this change? Type "yes" to continue: '))
+      .split('\n')[0]
+      ?.trim()
+      .toLowerCase() ?? '';
+  return answer === 'yes' || answer === 'y';
+}
+
+async function hooks(argv: string[], io: CliIo): Promise<void> {
+  const [sub, ...rest] = argv;
+  if (sub === 'print' && rest.length === 0) {
+    io.stdout(`${snippet(hookTarget(io))}\n`);
+    return;
+  }
+  if (sub !== 'install' && sub !== 'uninstall') throw new Error(USAGE);
+  let values: { settings?: string; yes?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: rest,
+      options: { settings: { type: 'string' }, yes: { type: 'boolean' } },
+      strict: true,
+    }));
+  } catch {
+    throw new Error(USAGE);
+  }
+  if (values.settings === undefined || values.settings === '') {
+    throw new Error('--settings <file> is required (the installer only writes files you name)');
+  }
+  const file = resolve(values.settings);
+  if (isUserGlobal(file, io.userHome)) {
+    throw new Error(
+      'refusing to write your global Claude Code settings (~/.claude): run `agent-hq-bridge hooks print` and add the snippet yourself',
+    );
+  }
+  const current = readSettings(file);
+  if (sub === 'install') {
+    const target = hookTarget(io);
+    const { settings, added } = addHooks(current, target);
+    const replaced = removeHooks(current).removed;
+    io.stdout(
+      `${file}: ${existsSync(file) ? '' : 'create the file and '}${replaced > 0 ? `replace ${replaced} existing Agent HQ hook(s) and ` : ''}add ${added} hook(s) (${HOOK_EVENTS.join(', ')})\n` +
+        `  runs: ${target.node} ${target.script} --home ${target.home}\n` +
+        '  other hooks and settings stay as they are (the file is rewritten with 2-space indentation)\n' +
+        '  the node path is fixed: install again after removing or upgrading this Node version\n',
+    );
+    if (basename(file) === 'settings.json') {
+      io.stdout(
+        '  note: settings.json is usually committed; these absolute paths only work on this machine — prefer settings.local.json\n',
+      );
+    }
+    if (globalHasOurHook(io.userHome)) {
+      io.stdout(
+        '  warning: your global ~/.claude/settings.json already runs the Agent HQ hook; with both, every signal is recorded twice\n',
+      );
+    }
+    if (!(await confirm(io, values.yes === true))) {
+      io.stdout('nothing changed\n');
+      return;
+    }
+    const backup = writeSettings(file, settings, io.now());
+    io.stdout(`installed${backup === null ? '' : ` (backup: ${backup})`}\n`);
+    return;
+  }
+  const { settings, removed } = removeHooks(current);
+  if (removed === 0) {
+    io.stdout(`${file}: no Agent HQ hook to remove\n`);
+    return;
+  }
+  io.stdout(`${file}: remove ${removed} Agent HQ hook(s); other hooks and settings stay\n`);
+  if (!(await confirm(io, values.yes === true))) {
+    io.stdout('nothing changed\n');
+    return;
+  }
+  const backup = writeSettings(file, settings, io.now());
+  io.stdout(`removed${backup === null ? '' : ` (backup: ${backup})`}\n`);
 }
 
 export async function runCli(argv: string[], io: CliIo): Promise<void> {
@@ -262,6 +388,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<void> {
   if (command === 'pair') return pair(rest, io);
   if (command === 'run' && rest.length === 0) return run(io);
   if (command === 'status' && rest.length === 0) return status(io);
+  if (command === 'hooks') return hooks(rest, io);
   throw new Error(USAGE);
 }
 

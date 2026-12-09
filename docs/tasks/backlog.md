@@ -49,8 +49,8 @@ M1 Done (2026-11-27, 종료 조건 점검은 M1 파일 머리말). HQ-114는 보
 | HQ-203 | Local Bridge: Pairing·자격 증명·heartbeat (Capability 보고는 HQ-209) | Done | 3 | HQ-201 Accepted, HQ-202 Capability 선언 (ADR-0007 제안대로면 새 의존성 없음) | B |
 | HQ-204 | Local Bridge: Outbox·전송·재연결 | Done | 3 | HQ-203 | C |
 | HQ-205 | ADR-0007 결정의 HQ 쪽 반영 (끊김 해제·세션 생존) | Backlog | 3 | HQ-201 Accepted | B |
-| HQ-206 | Claude Code hook 수집 명령 | In Review | 3 | HQ-201 Accepted, HQ-202, HQ-204 outbox 인터페이스 | D |
-| HQ-207 | hook 설치·제거 명령 | Backlog | 3 | HQ-206, hook 설치 위치 결정(ADR-0007) | E |
+| HQ-206 | Claude Code hook 수집 명령 | Done | 3 | HQ-201 Accepted, HQ-202, HQ-204 outbox 인터페이스 | D |
+| HQ-207 | hook 설치·제거 명령 | In Review | 3 | HQ-206, hook 설치 위치 결정(ADR-0007) | E |
 | HQ-208 | Capability 계약 | Backlog | 3 | HQ-202 Capability 선언 | B |
 | HQ-209 | Capability 저장·조회 | Backlog | 3 | HQ-208, migration 승인 | C |
 | HQ-210 | Capability 화면 표시 | Backlog | 2 | HQ-209 | D |

@@ -43,7 +43,7 @@ export async function main(): Promise<void> {
       userHome: homedir(),
       euid,
       stdout: (line) => process.stdout.write(line),
-      readStdin: () => readLine('Registration code: '),
+      readStdin: (prompt) => readLine(prompt ?? ''),
       fetch,
       now: () => new Date(),
       stopSignal: stop.signal,

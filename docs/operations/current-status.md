@@ -13,7 +13,7 @@
 ## 2. 진행 중 / 대기
 | Task | 상태 | 비고 |
 |---|---|---|
-| HQ-206 hook 수집 명령 | In Progress | 다음 작업 |
+| HQ-207 hook 설치 | In Review | 다음: HQ-205·HQ-208~210, 그다음 HQ-211 |
 | HQ-114 Gap 증분 검사 | Backlog (보류) | 정상 상태 Gap 감지가 충분히 빠름 |
 | HQ-005 Claude Code 설정 | Backlog | 설정 변경 승인 필요 |
 
@@ -24,7 +24,7 @@
 4. M2: 실제 Claude Code 세션 관찰 동의(HQ-211). hook 설치 위치는 ADR-0007(프로젝트별 `.claude/settings.local.json`)대로 확정, Bridge 새 의존성은 없음
 
 ## 4. 인계 사항 (직전 세션 → 다음 세션)
-- **M2 진행**: [M2 파일](../tasks/milestones/M2-local-bridge-claude-code.md). HQ-200~203 Done, HQ-204(Outbox·전송) 리뷰 중 → 다음 HQ-206(hook 명령, `writeSpoolEntry`를 씀). HQ-205·HQ-208은 병행 가능. ADR-0007은 Accepted(2026-11-27). Bridge는 `apps/bridge`(`agent-hq-bridge pair|run|status`).
+- **M2 진행**: [M2 파일](../tasks/milestones/M2-local-bridge-claude-code.md). HQ-200~203 Done, HQ-204(PR #19)·HQ-206(PR #21) Done. HQ-207 리뷰 중. HQ-205·HQ-208은 병행 가능. ADR-0007은 Accepted(2026-11-27). Bridge는 `apps/bridge`(`agent-hq-bridge pair|run|status`).
 - main은 보호되어 직접 push할 수 없다. 모든 변경은 Task 브랜치와 PR로 들어간다. 머지는 사용자만 한다.
 - 머지 흐름(HQ-006): PR에 `risk:0`~`risk:3` 라벨. 로컬 독립 리뷰 필수(위험도 0은 자가 점검), CodeRabbit은 쓰지 않는다(2026-12-09). main 보호는 CI 필수만.
 - 이제부터 작업 흐름은 [review-protocol §6](../agents/review-protocol.md#6-작업--머지-흐름-2026-11-23-사용자-결정-hq-004)을 따른다 (Task 브랜치 → 로컬 리뷰 → PR + `risk:*` 라벨 → CI → 머지).
