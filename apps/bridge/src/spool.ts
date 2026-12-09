@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import type { BridgePaths } from './home.js';
-import { writeFully } from './outbox.js';
+import { writeFully } from './fsutil.js';
 
 /**
  * Spool: the hand-off from the hook command to the Bridge (ADR-0007 §2, §3, §7). One file
@@ -63,14 +63,21 @@ function entryName(meta: SpoolMeta): string {
 }
 
 /** Appends one line with O_APPEND in a single write (concurrent hooks do not interleave). */
-function appendDropped(paths: BridgePaths, record: object): void {
+export function appendDroppedRecord(paths: BridgePaths, record: object): void {
+  // O_NOFOLLOW and an owner/mode check: the log is ours or it is not written (ADR-0007 §2).
+  const fd = openSync(
+    paths.droppedLog,
+    constants.O_WRONLY |
+      constants.O_APPEND |
+      constants.O_CREAT |
+      constants.O_NOFOLLOW |
+      constants.O_NONBLOCK,
+    0o600,
+  );
   try {
-    if (statSync(paths.droppedLog).size >= SPOOL_LIMITS.maxDroppedLogBytes) return;
-  } catch {
-    // Not created yet.
-  }
-  const fd = openSync(paths.droppedLog, 'a', 0o600);
-  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== process.geteuid?.() || (stat.mode & 0o077) !== 0) return;
+    if (stat.size >= SPOOL_LIMITS.maxDroppedLogBytes) return;
     writeFully(fd, `${JSON.stringify(record)}\n`);
   } finally {
     closeSync(fd);
@@ -101,7 +108,7 @@ export function writeSpoolEntry(paths: BridgePaths, raw: unknown, meta: SpoolMet
   try {
     const count = readdirSync(paths.spool).filter((n) => ENTRY_NAME.test(n)).length;
     if (count >= SPOOL_LIMITS.maxEntries || Buffer.byteLength(text) > SPOOL_LIMITS.maxEntryBytes) {
-      appendDropped(paths, lost);
+      appendDroppedRecord(paths, lost);
       return 'dropped';
     }
     const name = entryName(meta);
@@ -116,7 +123,7 @@ export function writeSpoolEntry(paths: BridgePaths, raw: unknown, meta: SpoolMet
     return 'written';
   } catch {
     try {
-      appendDropped(paths, lost);
+      appendDroppedRecord(paths, lost);
     } catch {
       // Nothing left to record with; the hook still must not fail (ADR §9).
     }

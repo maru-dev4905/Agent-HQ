@@ -122,5 +122,40 @@ scratch 프로젝트(저장소 밖)의 `.claude/settings.local.json`에만 `asyn
 
 > 진행 (2026-11-27): [ADR-0007](../decisions/ADR-0007-local-bridge.md)(Proposed) §Decision 7~10이 위 항목에 답을 제안한다 — 유실 Stop은 새 Start가 이전 열린 실행을 연결 대상에서 빼는 FIFO(병렬 hook 순서는 미확인), timeout 유실은 감지 못함(한계), 상한 초과 유실은 Bridge가 Source 쪽 `event.gap.detected`를 그 위치에 보냄, `not_executed` 유예 5 s로 시작, D2 길이·해시 필드 미추가, 끊김 해제 기준 현행 유지. 측정 값은 HQ-206에서 확정한다.
 
+## 8. hook 명령 측정과 문서 재확인 (HQ-206, 2026-12-09)
+**측정** [실험]: `apps/bridge/dist/hook-bin.js`를 실제 프로세스로 실행했다(`spawnSync`, 입력 1건, 경로 0700).
+- 환경: Apple M3, Node 26.13.1, load average 약 4~5
+- 결과 요약: 모든 경우 stdout 0바이트, 종료 코드 0.
+
+| 경우 | 횟수 | p50 | p95 | p99 | 최대 |
+|---|---|---|---|---|---|
+| Bridge 홈 있음(spool에 씀) | 200 | 27.7 ms | 33.3 ms | 44.9 ms | 54.3 ms |
+| Bridge 홈 없음(아무것도 안 씀) | 200 | 24.6 ms | 26.6 ms | 29.1 ms | 29.7 ms |
+| spool 가득 참(10,000개 `readdir` 후 유실 기록) | 100 | 37.0 ms | — | 111.1 ms | — |
+
+- stdin을 닫지 않으면 내부 시한에 걸려 종료 코드 0으로 끝났다. 처음 측정에서는 시한이 1.5 s였고 1,532 ms에 끝났다.
+- **리뷰 반영 뒤 재측정** (load average 약 6.7, 내부 시한 0.7 s, hook 모듈 동적 import):
+  - 홈 있음: p50 33.8 ms, p95 56.0 ms, p99 88.7 ms
+  - 홈 없음: p50 27.7 ms, p99 62.0 ms
+  - spool 가득 참: p50 35.0 ms, p99 45.6 ms
+  - stdin을 열어 두면 726 ms에 종료
+  - 홈이 없을 때 2 MiB를 입력해도, 입력을 끝까지 읽은 뒤 끝나므로 쓰는 쪽에 EPIPE가 나지 않음
+- **결론:** timeout은 ADR-0007 §11의 시작값을 유지한다(일반 hook 2 s, `SessionEnd` 1 s).
+  - 측정한 최악값(p99 약 111 ms)과 비교하면 일반 hook은 약 18배, `SessionEnd`는 약 9배 여유가 있다.
+  - 내부 시한 0.7 s(실측 종료 726 ms)는 `SessionEnd` 예산 1 s 안에서 끝난다.
+  - 대부분의 시간은 Node 시작 비용이다(홈이 없을 때도 25~28 ms).
+
+**공식 문서 재확인** (2026-12-09, hooks reference):
+- **stdout:** `UserPromptSubmit`·`UserPromptExpansion`·`SessionStart`·`PostModelSwitch`의 stdout(종료 코드 0)은 컨텍스트에 들어가고, `PreCompact`의 stdout은 압축 지시가 된다. hook 명령은 stdout에 아무것도 쓰지 않으므로 해당 없다(ADR-0007 §9).
+- **stderr:** 종료 코드 0이면 Claude가 보지 않는다. `SessionStart`·`SessionEnd`의 stderr는 사용자에게만 보인다. hook 명령은 stderr에도 쓰지 않는다.
+  - 이 두 항목은 문서 요약을 기준으로 했고, 원문 문장은 확인하지 않았다.
+- **병렬 실행:** 같은 이벤트에 맞는 hook은 병렬로 실행된다. 연속된 이벤트(예: 병렬 Tool 호출 두 개의 PreToolUse) 사이의 순서 보장은 문서에 없다. 그래서 ADR-0007 §10의 규칙(모호한 Stop은 실행을 지정하지 않음)을 유지한다.
+- **실행 방식:** `args`를 주면 exec form으로 셸 없이 직접 실행되고, 생략하면 `sh -c`로 실행된다. 그래서 HQ-207 설치는 exec form(`command` = node 절대 경로, `args` = [hook 스크립트, `--home`, 홈 절대 경로])을 쓴다. 이때 hook의 부모 프로세스는 Claude Code일 것으로 보이지만 문서에는 없다. `ppid` 기반 세션 생존 판정(ADR-0007 §9)은 실제 세션(HQ-211)에서 확인한 뒤 결정한다.
+- **아직 측정하지 못한 것:**
+  - hrtime의 프로세스 간 비교(같은 부팅 안의 단조 시계라 동점 판정에만 씀)
+  - 실제 Claude Code에서 본 병렬 hook 순서
+  - `ppid`가 실제로 Claude Code 프로세스인지
+  - → 모두 HQ-211에서 확인한다
+
 ## 7. 수집 파일 삭제 기록
 - 2026-11-25T10:23:33Z: scratch 디렉터리 `hq110/`(기록 파일 `log.jsonl` 55줄, scratch 프로젝트와 그 `.claude/settings.local.json`, 기록 스크립트, 실행 출력)를 `rm -rf`로 삭제하고 존재하지 않음을 확인했다. 기록 파일에는 원문 콘텐츠가 없었다(필드 이름·타입·길이, 식별자, 열거형 값만). 저장소에는 아무 실험 데이터도 커밋하지 않았다.

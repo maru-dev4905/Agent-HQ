@@ -4,6 +4,10 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (2) — HQ-206 hook 수집 명령 (PR)
+- [Added] `agent-hq-hook [--home]`(`apps/bridge/src/hook.ts`·`hook-bin.ts`): allowlist 뒤 spool에 기록, stdout·stderr 없음, 항상 종료 코드 0, 내부 시한 0.7 s
+- [Changed] RES-002 §8 측정(p99 45~89 ms)과 문서 재확인, TD-011(hook이 `dist` 모듈 실행)
+
 ## 2026-12-09 — 리뷰 흐름: CodeRabbit 미사용
 - [Changed] 사용자 결정: CodeRabbit을 쓰지 않는다. 머지 조건은 CI + 로컬 독립 리뷰 (CLAUDE.md §6, review-protocol §6, quality-gates §3). HQ-204 Done(PR #19)
 

@@ -240,7 +240,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Verification: 위험도 3 기준 + G4
 
 ### HQ-206 — Claude Code hook 수집 명령
-- Status: Backlog · Risk: 3 (관찰 대상 Agent 실행 경로) · Role: Worker → Reviewer(보안)
+- Status: In Review (2026-12-09) · Risk: 3 (관찰 대상 Agent 실행 경로) · Role: Worker → Reviewer(보안)
 - Objective: Claude Code가 실행하는 hook 명령이 입력을 Bridge 로컬 구간에 넘기고 즉시 끝나며, 실패해도 Claude Code를 막지 않는다.
 - Background: RES-002 §5.1·§5.4, security §4.3, ADR-0007 1~3
 - Scope: hook 진입점(stdin JSON → ADR-0007 3에 따라 매핑 또는 원본 전달), 로컬 구간 인증, 짧은 timeout, Bridge 부재 시 동작, 지연 측정(RES-002 §6.1 동기 hook timeout 값)
@@ -249,12 +249,38 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Dependencies: HQ-201 Accepted, HQ-202, HQ-204 outbox 인터페이스
 - Files Expected to Change: `apps/bridge/**`(hook 진입점) 또는 ADR-0007이 정한 위치, `docs/research/RES-002-claude-code-signals.md`(측정값)
 - Acceptance Criteria:
-  - [ ] hook 1회 실행 지연(p50·p99)을 측정해 기록하고 timeout 값을 정한다
-  - [ ] Bridge가 꺼져 있거나 spool이 가득 차도 종료 코드 0/1로 빠르게 끝나고 Claude Code를 막지 않는다
-  - [ ] ADR-0007이 막기로 한 범위(최소: 다른 OS 사용자)의 위조 Event가 거부된다
-  - [ ] 입력 원문(D2·경로)이 ADR-0007이 허용한 곳 밖(spool·로그)에 남지 않는다
+  - [x] hook 1회 실행 지연(p50·p99)을 측정해 기록하고 timeout 값을 정한다
+  - [x] Bridge가 꺼져 있거나 spool이 가득 차도 종료 코드 0/1로 빠르게 끝나고 Claude Code를 막지 않는다
+  - [x] ADR-0007이 막기로 한 범위(최소: 다른 OS 사용자)의 위조 Event가 거부된다
+  - [x] 입력 원문(D2·경로)이 ADR-0007이 허용한 곳 밖(spool·로그)에 남지 않는다
 - Verification: 위험도 3 기준
 - Risks: 같은 OS 사용자 프로세스의 위조는 ADR-0007의 수용 위험으로 남을 수 있다
+- 범위 변경·결정:
+  - hook 진입점은 `apps/bridge/src/hook-bin.ts`(`agent-hq-hook [--home <절대 경로>]`)이다. ADR-0007 §1은 "의존성 없는 단일 JS 파일"이라고 했지만 번들러를 들이지 않고(새 의존성 금지), 저장소 `dist`의 모듈을 절대 경로로 실행한다. import는 `home`·`spool`·`fsutil`·adapter `allowlist`뿐이라 이벤트 계약(zod)을 불러오지 않는다. 그래서 시작 비용이 대부분이다.
+  - 홈은 `--home` 인자로 고정한다(exec form이라 환경 변수에 기대지 않음). 내부 시한은 0.9 s다.
+  - `writeFully`를 `fsutil.ts`로 분리했고, `appendDroppedRecord`를 export했다.
+- Execution Log:
+  #### Run 2026-12-09-1
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result: `hook.ts`(`runHook`: 홈 검사만 하고 생성하지 않음. stdin 16 MiB 상한, 넘으면 앞부분에서 세션을 찾아 유실 기록. JSON 아님·hook 아님은 무시. 어떤 경우에도 throw하지 않음), `hook-bin.ts`(stdout·stderr 없음, 종료 코드 항상 0)
+  - 측정: RES-002 §8 — p50 27.7 ms, p99 44.9 ms(spool 가득 참이면 p99 111 ms). timeout 2 s / `SessionEnd` 1 s 유지
+  - AC 근거:
+    - 지연: RES-002 §8
+    - Bridge가 꺼졌거나 spool이 가득 참: 단위 테스트(홈 없음 → 아무것도 만들지 않음, 가득 참 → 유실 기록), 실측(종료 코드 0, stdout 0바이트)
+    - 다른 OS 사용자 위조: spool·홈이 0700이고, hook과 Bridge가 group/other 접근이 열린 홈을 거부한다(단위 테스트: 0777 spool이면 쓰지 않음). 다른 계정으로 직접 쓰는 시험은 두 번째 OS 계정이 필요해 하지 않았다(권한 모델로 보장)
+    - D2·경로: 표식 문자열이 spool에 없음(단위 테스트), 로그는 쓰지 않음
+  - verification: Bridge 단위 59개
+  - 로컬 리뷰(보안 포함): Approve (Minor 6, Nit 4) → 반영:
+    - `dropped.log`를 `O_NOFOLLOW`로 열고 소유자·0600 검사
+    - 홈이 없어도 stdin을 끝까지 읽음(EPIPE 방지)
+    - `--home`이 비었거나 상대 경로면 아무것도 쓰지 않음
+    - 큰 입력에서 찾은 hook 이름은 알려진 이름만 남김
+    - 다른 uid 홈·spool 항목 거부 테스트
+    - 빌드가 불완전하면 동적 import 실패를 잡아 조용히 종료(TD-011)
+    - 내부 시한 0.7 s로 줄이고 재측정(RES-002 §8)
+    - 문구: 입력 원문은 어떤 로그에도 없음(`dropped.log`에는 해시·시각·알려진 hook 이름만)
+  - 남김: 실행 파일 수준 자동 테스트(rc·stdout·시한)는 수동 측정으로 대신했다. ADR §1과의 차이는 TD-011로 남겼다
+  - verification(수정 후): Bridge 단위 63개
 
 ### HQ-207 — hook 설치·제거 명령
 - Status: Backlog · Risk: 3 (harness 설정 파일을 쓰는 도구) · Role: Worker → Reviewer

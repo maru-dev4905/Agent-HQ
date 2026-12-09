@@ -13,10 +13,12 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { writeFully } from './fsutil.js';
 import { InsecurePathError, type BridgePaths } from './home.js';
+
+export { writeFully };
 
 /**
  * Outbox (ADR-0007 §4): append-only JSONL segments. Each line records one processed unit —
@@ -106,13 +108,6 @@ function parseLine(text: string): OutboxLine | null {
   } catch {
     return null;
   }
-}
-
-/** `writeSync` may write less than asked: loop until everything is written. */
-export function writeFully(fd: number, text: string): void {
-  const buffer = Buffer.from(text);
-  let offset = 0;
-  while (offset < buffer.length) offset += writeSync(fd, buffer, offset, buffer.length - offset);
 }
 
 function writeAtomic(path: string, text: string): void {
