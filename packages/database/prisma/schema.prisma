@@ -128,6 +128,8 @@ model Event {
   @@unique([workspaceId, id])
   @@index([workspaceId, storeSequence])
   @@index([connectionId, externalSessionId, sequence])
+  /// Agent-filtered pages (HQ-302): newest first within an agent.
+  @@index([workspaceId, agentInstanceId, storeSequence])
   @@map("events")
 }
 

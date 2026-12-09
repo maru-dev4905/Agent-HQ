@@ -142,3 +142,12 @@
 - Related Tasks: HQ-211, M3
 - Created / Updated: 2026-12-09
 
+
+### TD-013 — 세션 목록이 호출마다 워크스페이스의 세션 Event 전체를 집계한다
+- Status / Priority: Open / Medium
+- Description: `GET …/sessions`(HQ-302)는 호출마다 워크스페이스의 모든 세션 Event를 읽고 집계한 뒤 `LIMIT`을 적용한다. payload는 gap 범위 두 값만 꺼내도록 줄였다. 세션 필터 Event 페이지는 `(connection_id, external_session_id, sequence)` 인덱스만 있어 `store_sequence` 정렬을 따로 한다. HQ-302 Scope의 "세션 집계용 인덱스"는 측정 없이 추가하지 않았다.
+- Impact: 10만 건 규모에서 세션 목록·세션 필터 응답이 느려질 수 있다(측정 안 함).
+- Proposed Solution: HQ-308 성능 측정에서 판단한다. 후보: `(connection_id, external_session_id, store_sequence)` 인덱스, 세션 요약 Projection 테이블.
+- Verification Method: 10만 건 seed에서 세션 목록·세션 필터 응답 시간 측정(NFR).
+- Related Tasks: HQ-302, HQ-308
+- Created / Updated: 2026-12-10
