@@ -6,14 +6,14 @@
 
 ## 1. 요약
 - 단계: **M3 / Phase 3 Operations Dashboard — In Progress**. M2 Done(2026-12-09), M1 Done(2026-11-27), M0 완료(HQ-005는 Backlog)
-- 완료: M0, M1(HQ-101~113), M2(HQ-200~211, 2026-12-09). 최근: HQ-204(PR #19), HQ-206(#21), HQ-207(#22), HQ-205(#23), HQ-208·209(#24), HQ-210(#25), HQ-211(#26). 진행 중: HQ-304(HQ-300 #27, HQ-301 #28, HQ-302 #29, HQ-303 #30 Done)
+- 완료: M0, M1(HQ-101~113), M2(HQ-200~211, 2026-12-09). 최근: HQ-204(PR #19), HQ-206(#21), HQ-207(#22), HQ-205(#23), HQ-208·209(#24), HQ-210(#25), HQ-211(#26). 진행 중: HQ-305(HQ-300 #27, HQ-301 #28, HQ-302 #29, HQ-303 #30, HQ-304 #31 Done)
 - Gate: CI가 PR마다 `verify`·`integration` 실행. main 보호: 필수 check는 CI 2개(HQ-006부터 승인 필수 없음)
 - Git: Task마다 브랜치 → 로컬 독립 리뷰 → PR(`risk:*` 라벨) → CI 통과 → 머지. CodeRabbit은 2026-12-09부터 미사용. 2026-12-09 자율 진행 승인으로 Agent가 CI·리뷰 후 직접 머지 ([review-protocol §6](../agents/review-protocol.md#6-작업--머지-흐름-2026-11-23-사용자-결정-hq-004))
 
 ## 2. 진행 중 / 대기
 | Task | 상태 | 비고 |
 |---|---|---|
-| HQ-304 Overview·라우팅·접근성 | In Review | 다음: HQ-305(Agent 상세) |
+| HQ-305 Agent 상세 화면 | In Review | 다음: HQ-306(Trace View) |
 | HQ-114 Gap 증분 검사 | Backlog (보류) | 정상 상태 Gap 감지가 충분히 빠름 |
 | HQ-005 Claude Code 설정 | Backlog | 설정 변경 승인 필요 |
 

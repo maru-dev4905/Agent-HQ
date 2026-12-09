@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-305 Agent 상세 화면 (PR)
+- [Added] `/agents/[id]` 상세: 상태 사유 문장, 부모/자식, Task, Tool 활동, Connection·Capability, Agent별 Timeline
+
 ## 2026-12-10 — HQ-304 Overview·라우팅·접근성 (PR)
 - [Added] Overview 요약, 공용 SSE Provider, `/agents/[id]` 자리, 키보드 Focus·건너뛰기 링크, 좁은 화면 한 열
 

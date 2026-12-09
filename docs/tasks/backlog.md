@@ -68,8 +68,8 @@ M2 Done (2026-12-09, HQ-211 PR #26). 종료 조건 점검은 M2 파일 머리말
 | HQ-301 | M3 Query 계약 | Done | 3 | HQ-300 |
 | HQ-302 | Query 구현: Agent 상세·Event 필터·최근 N건·세션 목록 | Done | 3 | HQ-301, migration |
 | HQ-303 | Tool 호출 Read Model | Done | 3 | HQ-301, migration |
-| HQ-304 | Dashboard 구조: Overview·라우팅·접근성 | In Review | 2 | HQ-301 |
-| HQ-305 | Agent 상세 화면 | Backlog | 2 | HQ-302, HQ-303, HQ-304 |
+| HQ-304 | Dashboard 구조: Overview·라우팅·접근성 | Done | 2 | HQ-301 |
+| HQ-305 | Agent 상세 화면 | In Review | 2 | HQ-302, HQ-303, HQ-304 |
 | HQ-306 | Trace View | Backlog | 2 | HQ-302, HQ-303, HQ-305 |
 | HQ-307 | 원본 Event 보기 (Developer Mode) | Backlog | 2 | HQ-306 |
 | HQ-308 | 긴 목록과 최근 N건 로드 (TD-010) | Backlog | 2 | HQ-302, HQ-307 |

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { agentLook, connectionLook, isStale, taskLook, unknownReason } from './status';
+import {
+  agentLook,
+  connectionLook,
+  connectionReason,
+  isStale,
+  staleReason,
+  taskLook,
+  toolLook,
+  unknownReason,
+} from './status';
 
 const AGENT = ['connected', 'working', 'waiting', 'idle', 'failed', 'disconnected', 'unknown'];
 const TASK = ['queued', 'running', 'succeeded', 'failed', 'unknown'];
@@ -43,5 +52,34 @@ describe('isStale and unknownReason', () => {
     expect(reason({ lastEventType: 'event.gap.detected' })).toMatch(/누락/);
     expect(reason({ rawStatus: 'thinking' })).toBe('알 수 없는 원본 상태: thinking');
     expect(reason({})).toMatch(/아직/);
+  });
+});
+
+describe('reasons in words (HQ-305)', () => {
+  it('explains stale with the time since the last receipt and the threshold', () => {
+    const now = Date.parse('2026-12-10T01:00:00.000Z');
+    expect(staleReason('2026-12-10T00:50:00.000Z', 5 * 60_000, now)).toBe(
+      '마지막 수신 후 10분 넘게 소식이 없습니다 (기준 5분). 상태는 마지막으로 보고된 값입니다.',
+    );
+    expect(staleReason('2026-12-10T00:59:00.000Z', 5 * 60_000, now)).toBeNull();
+    expect(staleReason('2026-12-10T00:59:30.000Z', 1000, now)).toBe(
+      '마지막 수신 후 30초 넘게 소식이 없습니다 (기준 1초). 상태는 마지막으로 보고된 값입니다.',
+    );
+  });
+
+  it('explains connection states, revocation first', () => {
+    expect(connectionReason({ status: 'connected', revokedAt: null })).toBeNull();
+    expect(connectionReason({ status: 'disconnected', revokedAt: null })).toContain('끊겼습니다');
+    expect(
+      connectionReason({ status: 'connected', revokedAt: '2026-12-10T00:00:00.000Z' }),
+    ).toContain('폐기');
+  });
+
+  it('labels every tool call status, unexpected values as-is', () => {
+    for (const status of ['running', 'completed', 'failed', 'not_executed', 'unfinished']) {
+      expect(toolLook(status).tone).not.toBe(undefined);
+      expect(toolLook(status).label).not.toBe(status);
+    }
+    expect(toolLook('weird').label).toBe('weird');
   });
 });

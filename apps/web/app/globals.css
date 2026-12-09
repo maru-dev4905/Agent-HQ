@@ -263,3 +263,19 @@ td {
     font-size: 12px;
   }
 }
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 8px 0 0;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.reasons li {
+  padding: 2px 0;
+}

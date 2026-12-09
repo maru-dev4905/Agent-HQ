@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ConnectionList } from './connections';
 import { AgentRoster } from './roster';
 import { EventTimeline } from './timeline';
+import { ToolCallList } from './tool-calls';
 
 // Strings an agent could put in its name, task title or tool summary (HQ-109 AC, security T5).
 const XSS = [
@@ -53,7 +54,30 @@ describe('rendering agent content', () => {
       const html =
         renderToStaticMarkup(
           <AgentRoster agents={[agent(text)]} tasks={[]} staleThresholdMs={60_000} now={0} />,
-        ) + renderToStaticMarkup(<EventTimeline events={[event(text)]} agents={[agent(text)]} />);
+        ) +
+        renderToStaticMarkup(<EventTimeline events={[event(text)]} agents={[agent(text)]} />) +
+        renderToStaticMarkup(
+          <ToolCallList
+            truncated={false}
+            toolCalls={[
+              {
+                connectionId: 'c1',
+                externalToolCallId: text,
+                externalSessionId: null,
+                agentInstanceId: 'a1',
+                toolName: text,
+                serverName: text,
+                status: 'failed',
+                errorCode: text,
+                startedAt: null,
+                endedAt: null,
+                durationMs: null,
+                notExecutedAt: null,
+                lastStoreSequence: '1',
+              },
+            ]}
+          />,
+        );
       // No element or attribute came from the text: it is shown, escaped, as text.
       expect(html).not.toMatch(/<(img|script|svg)\b/i);
       expect(html).not.toMatch(/<[^>]*\son(error|load)=/i);
