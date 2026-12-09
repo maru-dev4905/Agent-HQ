@@ -66,6 +66,8 @@ Blocker 또는 Major가 있으면 Request Changes.
 
 ## 6. 작업 → 머지 흐름 (2026-11-23 사용자 결정, HQ-004)
 
+> **2026-12-09 사용자 결정: CodeRabbit을 더 이상 쓰지 않는다.** 리뷰 요청·대기·지적 반영을 하지 않는다. 머지 조건은 CI(`verify`, `integration`) 통과와 로컬 독립 리뷰(위험도 0은 자가 점검) 지적 반영이다. 아래 CodeRabbit 관련 내용은 이력으로 남긴다. `ready-to-merge` 워크플로는 위험도 2~3 PR에 라벨을 달지 않으므로(CodeRabbit 승인을 봄) 그 라벨은 판단 기준이 아니다.
+
 ```text
 Task 브랜치에서 작업 (Task에 위험도 0~3 기록, quality-gates §3)
  → 로컬 Gate: pnpm verify (+ 해당 시 pnpm test:integration)
