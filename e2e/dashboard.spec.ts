@@ -432,13 +432,13 @@ test('raw events: hidden until Developer Mode, then reachable from agent state a
     .click();
   await page.getByRole('link', { name: /delegation/ }).click();
   const toolRow = page.locator('[data-kind="tool"]').first();
-  await toolRow.getByRole('link', { name: /근거 Event #\d+/ }).click();
+  await toolRow.getByRole('link', { name: /마지막 변경 Event #\d+/ }).click();
   await expect(page.getByLabel('저장된 Event JSON')).toContainText('"type": "tool.call.');
 
   // The preference is remembered; turning it off hides raw data again.
   await page.reload();
   await expect(page.getByLabel('저장된 Event JSON')).toBeVisible();
-  await page.getByLabel('Developer Mode (원본 Event)').first().uncheck();
+  await page.getByLabel('Developer Mode (원본 Event)').uncheck();
   await expect(page.getByLabel('저장된 Event JSON')).toHaveCount(0);
   await expect(page.getByText('원본 Event는 Developer Mode에서만 보여 줍니다.')).toBeVisible();
 });

@@ -230,7 +230,12 @@ describe('buildTrace', () => {
     const working = ev('agent.status.changed', 5, 'main', { status: 'working' });
     const tool = ev('tool.call.started', 6, 'main', { toolName: 'Bash', externalToolCallId: 'x' });
     const late = ev('agent.status.changed', 3, 'main', { status: 'waiting' }); // arrives last
-    expect(statusEvidence([connected, working, tool, late])).toBe(working.storeSequence);
+    expect(statusEvidence([connected, working, tool, late])).toEqual({
+      storeSequence: working.storeSequence,
+      status: 'working',
+    });
     expect(statusEvidence([tool])).toBeNull();
+    const gap = ev('event.gap.detected', 9, 'main', { fromSequence: 1, toSequence: 2 });
+    expect(statusEvidence([working, gap])?.status).toBe('unknown');
   });
 });

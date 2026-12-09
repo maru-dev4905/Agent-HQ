@@ -88,7 +88,10 @@ function Row({ row, from, to }: { row: TraceRow; from: number; to: number }) {
             {duration !== null && ` · ${duration}`}
           </span>
         )}{' '}
-        <EvidenceLink sequence={row.evidence} label="근거 Event" />
+        <EvidenceLink
+          sequence={row.evidence}
+          label={row.kind === 'tool' ? '마지막 변경 Event' : '근거 Event'}
+        />
       </div>
       {!heading && (
         <div className="trace-track" aria-hidden="true">

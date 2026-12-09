@@ -287,6 +287,8 @@
     - `/events/[storeSequence]`: `GET …/events?after=n-1&limit=1`로 읽고 번호가 같은지 확인한다(새 API 없음). 저장된 값을 `<pre>` 텍스트로만 보여 준다(`EventDetail`). Developer Mode가 꺼져 있으면 내용을 읽지 않는다
     - 근거 Event 링크: Agent 상세의 현재 상태(최근 Event 중 Projector 순서로 마지막 상태 Event, 없으면 "마지막 Event"), Trace span마다(`TraceRow.evidence`: Agent·Task는 마지막 상태 Event, Tool은 마지막 변경, gap은 기록 자체), Timeline 항목마다
     - 한계: 연결 끊김으로 `unknown`이 된 경우 근거는 Connection 상태 Event인데, Agent의 Event만 보므로 그 Agent의 마지막 상태 Event를 가리킨다(사유 문장은 HQ-305에서 따로 보임)
+  - 독립 보안 리뷰(승인) 반영: "상태의 근거 Event"는 그 Event가 정한 상태가 화면 상태와 같을 때만 붙이고, 아니면 "마지막 Event"라고 부른다(연결 끊김 `unknown` 포함). 웹 정렬에 세션 비교 추가(Projector와 동일), Tool span 링크는 "마지막 변경 Event", 같은 이름의 체크박스 중복 제거
+  - 재검증: `caffeinate -i`로 감싼 전체 E2E 12/12(45.5s), `pnpm verify`(358)
   - verification: 단위 테스트(근거 Event 선택, span별 근거, `EventDetail` XSS), E2E 12개 중 11 통과 + 실패 1(HQ-111 disconnect)은 Mac 잠자기 중 발생(ISS-004), 반복 실행 3회 통과. HQ-307 E2E(꺼진 기본값 → 켜기 → Agent 상태·Trace span에서 원본 → 새로 고침 유지 → 끄면 숨김) 3회 통과
 
 ### HQ-308 — 긴 목록과 최근 N건 로드 (TD-010)

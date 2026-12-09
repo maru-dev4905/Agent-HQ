@@ -107,7 +107,11 @@ export function AgentPage() {
   const current = tasks.filter((t) => !FINISHED_TASK.has(t.status));
   const past = tasks.filter((t) => FINISHED_TASK.has(t.status));
   const explicitDisconnect = agent.observedStatus === 'disconnected';
-  const evidence = statusEvidence(data.events);
+  // Called "the evidence" only when it explains the status shown; otherwise (status decided
+  // outside the recent events, or by a connection loss) it is just the agent's latest event.
+  const found = statusEvidence(data.events);
+  const evidence =
+    found !== null && found.status === agent.observedStatus ? found.storeSequence : null;
   const reasons = [
     unknown,
     stale,
@@ -132,7 +136,11 @@ export function AgentPage() {
         <h2 id="state-title">현재 상태</h2>
         <p data-agent-state>
           <StatusBadge look={agentLook(agent.observedStatus)} />
-          {stale !== null && <StatusBadge look={STALE_LOOK} />}
+          {stale !== null && <StatusBadge look={STALE_LOOK} />}{' '}
+          <EvidenceLink
+            sequence={evidence ?? agent.lastStoreSequence}
+            label={evidence === null ? '마지막 Event' : '상태의 근거 Event'}
+          />
         </p>
         {reasons.length > 0 && (
           <ul className="plain reasons">
@@ -141,13 +149,7 @@ export function AgentPage() {
             ))}
           </ul>
         )}
-        <p>
-          {/* Within the agent's recent events; otherwise its latest event. */}
-          <EvidenceLink
-            sequence={evidence ?? agent.lastStoreSequence}
-            label={evidence === null ? '마지막 Event' : '상태의 근거 Event'}
-          />
-        </p>
+
         {agent.rawStatus !== null && !explicitDisconnect && (
           <p className="sub">원본 상태: {agent.rawStatus}</p>
         )}

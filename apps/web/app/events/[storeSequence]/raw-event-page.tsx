@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { parseEvent } from '../../../lib/stream';
 import { EventDetail } from '../../components/event-detail';
-import { DeveloperModeToggle, useDeveloperMode } from '../../developer-mode';
+import { useDeveloperMode } from '../../developer-mode';
 import { API } from '../../workspace';
 
 const SEQUENCE = /^[1-9][0-9]{0,18}$/;
@@ -68,8 +68,7 @@ export function RawEventPage() {
       <>
         {back}
         <h1>원본 Event</h1>
-        <p>원본 Event는 Developer Mode에서만 보여 줍니다.</p>
-        <DeveloperModeToggle />
+        <p>원본 Event는 Developer Mode에서만 보여 줍니다. 위 헤더에서 켤 수 있습니다.</p>
       </>
     );
   }
