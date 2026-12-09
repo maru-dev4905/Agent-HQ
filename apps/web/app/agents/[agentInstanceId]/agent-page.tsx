@@ -28,7 +28,8 @@ function safeDecode(value: string): string {
   }
 }
 
-const CURRENT_TASK = new Set(['running', 'waiting_approval', 'waiting_external', 'queued']);
+/** Only these mean a task is over; anything else (including unknown, draft) is not "past". */
+const FINISHED_TASK = new Set(['succeeded', 'failed', 'cancelled', 'skipped']);
 const when = (iso: string) => new Date(iso).toLocaleString('ko-KR');
 const agentHref = (id: string) => `/agents/${encodeURIComponent(id)}`;
 
@@ -101,8 +102,17 @@ export function AgentPage() {
   );
   const connectionText = connection === undefined ? null : connectionReason(connection);
   const tasks = (models?.tasks.tasks ?? []).filter((t) => t.agentInstanceId === id);
-  const current = tasks.filter((t) => CURRENT_TASK.has(t.status));
-  const past = tasks.filter((t) => !CURRENT_TASK.has(t.status));
+  const current = tasks.filter((t) => !FINISHED_TASK.has(t.status));
+  const past = tasks.filter((t) => FINISHED_TASK.has(t.status));
+  const explicitDisconnect = agent.observedStatus === 'disconnected';
+  const reasons = [
+    unknown,
+    stale,
+    explicitDisconnect
+      ? `Agent가 스스로 연결 해제를 알렸습니다${agent.rawStatus !== null ? ` (사유: ${agent.rawStatus})` : ''}.`
+      : null,
+    connectionText,
+  ].filter((r): r is string => r !== null);
   const names = [agent, ...(parent === null ? [] : [parent]), ...children];
 
   return (
@@ -121,18 +131,16 @@ export function AgentPage() {
           <StatusBadge look={agentLook(agent.observedStatus)} />
           {stale !== null && <StatusBadge look={STALE_LOOK} />}
         </p>
-        <ul className="plain reasons">
-          {unknown !== null && <li>{unknown}</li>}
-          {stale !== null && <li>{stale}</li>}
-          {agent.observedStatus === 'disconnected' && (
-            <li>
-              Agent가 스스로 연결 해제를 알렸습니다
-              {agent.rawStatus !== null ? ` (사유: ${agent.rawStatus})` : ''}.
-            </li>
-          )}
-          {connectionText !== null && <li>{connectionText}</li>}
-        </ul>
-        {agent.rawStatus !== null && <p className="sub">원본 상태: {agent.rawStatus}</p>}
+        {reasons.length > 0 && (
+          <ul className="plain reasons">
+            {reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        )}
+        {agent.rawStatus !== null && !explicitDisconnect && (
+          <p className="sub">원본 상태: {agent.rawStatus}</p>
+        )}
         <dl className="facts">
           <dt>역할</dt>
           <dd>{agent.roleHint ?? '보고 없음'}</dd>
@@ -171,7 +179,7 @@ export function AgentPage() {
         ) : (
           <ul className="plain" aria-label="자식 Agent">
             {children.map((child) => (
-              <li key={child.agentInstanceId} data-child={child.agentName ?? ''}>
+              <li key={child.agentInstanceId}>
                 <AgentLink agent={child} />
               </li>
             ))}
@@ -181,9 +189,9 @@ export function AgentPage() {
 
       <section aria-labelledby="tasks-title">
         <h2 id="tasks-title">Task</h2>
-        <h3>현재</h3>
+        <h3>진행 중이거나 끝나지 않은 Task</h3>
         {current.length === 0 ? <p className="sub">없음</p> : <TaskItems tasks={current} />}
-        <h3>지난 Task</h3>
+        <h3>끝난 Task</h3>
         {past.length === 0 ? <p className="sub">없음</p> : <TaskItems tasks={past} />}
       </section>
 

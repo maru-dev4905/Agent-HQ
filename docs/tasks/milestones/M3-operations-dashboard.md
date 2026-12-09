@@ -233,6 +233,7 @@
     - 상태 문장(`staleReason`, `connectionReason`)과 Tool 상태 표시(`toolLook`)를 `lib/status`에 추가. 소요 시간은 런타임 보고값만 쓰고, 없으면 "보고 없음"
     - 늦게 온 실제 결과는 "한때 실행 안 됨으로 기록됨"을 함께 보인다(N6)
   - 관찰: 첫 E2E 실행에서 한 테스트가 13분 걸려 실패했다(API 시작 지연으로 추정, 앞 테스트 실패 직후). 수정 후 단독·전체 재실행은 정상(10.8s)
+  - 독립 리뷰(승인) 반영: Agent 페이지마다 세대(generation)를 두어 늦은 응답이 다른 Agent 화면에 그려지지 않게 함, "끝난 Task"는 종료 상태(성공·실패·취소·건너뜀)만, 응답 항목 경계 검사, 같은 Connection의 Event에만 다시 읽기, 사유 중복·빈 목록 제거, Agent 이름을 속성에 넣지 않음
   - verification: 단위 테스트(사유 문장, Tool 상태 표시, Tool 표 XSS), `pnpm exec playwright test` 9/9(새 2개), `pnpm verify`(348)
 
 ### HQ-306 — Trace View

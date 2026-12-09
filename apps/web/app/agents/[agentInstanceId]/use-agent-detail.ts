@@ -28,6 +28,37 @@ const EMPTY: AgentDetailData = {
   error: null,
 };
 
+const isString = (v: unknown) => typeof v === 'string';
+
+/** Minimal boundary check of the detail answer: fields the page reads as text or keys. */
+function checkDetail(body: unknown): AgentDetail {
+  const detail = body as AgentDetail | null;
+  const agentOk = (a: unknown) =>
+    typeof a === 'object' &&
+    a !== null &&
+    isString((a as { agentInstanceId?: unknown }).agentInstanceId) &&
+    isString((a as { observedStatus?: unknown }).observedStatus);
+  if (
+    !agentOk(detail?.agent) ||
+    !(detail?.parent === null || agentOk(detail?.parent)) ||
+    !Array.isArray(detail?.children) ||
+    !detail.children.every(agentOk)
+  ) {
+    throw new Error('unexpected response: agent detail');
+  }
+  return detail;
+}
+
+/** A tool call row the page can render; malformed rows are dropped. */
+function isToolCall(value: unknown): value is ToolCallView {
+  const call = value as Record<string, unknown> | null;
+  return (
+    typeof call === 'object' &&
+    call !== null &&
+    ['connectionId', 'externalToolCallId', 'toolName', 'status'].every((k) => isString(call[k]))
+  );
+}
+
 async function get(path: string): Promise<Response> {
   return fetch(`${API}${path}`, { cache: 'no-store' });
 }
@@ -53,11 +84,18 @@ function list<T>(body: unknown, key: string): T[] {
 export function useAgentDetail(agentInstanceId: string): AgentDetailData {
   const { events: live } = useWorkspace();
   const [data, setData] = useState<AgentDetailData>(EMPTY);
+  /**
+   * One generation per agent page (effect run). A response, an error or a queued re-read of
+   * an older generation is dropped, so a slow answer for agent A can never land on B's page.
+   */
+  const generation = useRef(0);
   const inFlight = useRef(false);
   const again = useRef(false);
-  const active = useRef(true);
+  const connectionId = useRef<string | null>(null);
 
   const load = useCallback(() => {
+    const mine = generation.current;
+    const current = () => generation.current === mine;
     if (inFlight.current) {
       again.current = true;
       return;
@@ -67,14 +105,11 @@ export function useAgentDetail(agentInstanceId: string): AgentDetailData {
     (async () => {
       const response = await get(`/agents/${id}`);
       if (response.status === 404) {
-        if (active.current) setData((d) => ({ ...d, detail: null, notFound: true, error: null }));
+        if (current()) setData({ ...EMPTY, notFound: true });
         return;
       }
       if (!response.ok) throw new Error(`/agents: HTTP ${response.status}`);
-      const detail = (await response.json()) as AgentDetail;
-      if (typeof detail?.agent?.agentInstanceId !== 'string' || !Array.isArray(detail.children)) {
-        throw new Error('unexpected response: agent detail');
-      }
+      const detail = checkDetail(await response.json());
       const [tools, page] = await Promise.all([
         json(`/tool-calls?agentInstanceId=${id}&limit=${AGENT_TOOL_LIMIT}`),
         json(`/events?agentInstanceId=${id}&before=head&limit=${AGENT_EVENT_LIMIT}`),
@@ -84,10 +119,11 @@ export function useAgentDetail(agentInstanceId: string): AgentDetailData {
         .map((e) => parseEvent(JSON.stringify(e)))
         .filter((e): e is EventView => e !== null)
         .reverse();
-      if (!active.current) return;
+      if (!current()) return;
+      connectionId.current = detail.agent.connectionId;
       setData({
         detail,
-        toolCalls: list<ToolCallView>(tools, 'toolCalls'),
+        toolCalls: list<unknown>(tools, 'toolCalls').filter(isToolCall),
         toolCallsTruncated: (tools as { truncated?: unknown }).truncated === true,
         events,
         notFound: false,
@@ -95,11 +131,12 @@ export function useAgentDetail(agentInstanceId: string): AgentDetailData {
       });
     })()
       .catch((error: unknown) => {
-        if (active.current) {
+        if (current()) {
           setData((d) => ({ ...d, error: error instanceof Error ? error.message : String(error) }));
         }
       })
       .finally(() => {
+        if (!current()) return; // the new generation reset the flags already
         inFlight.current = false;
         if (again.current) {
           again.current = false;
@@ -110,23 +147,29 @@ export function useAgentDetail(agentInstanceId: string): AgentDetailData {
 
   const schedule = useRef<ReturnType<typeof throttle> | null>(null);
   useEffect(() => {
-    active.current = true;
+    generation.current += 1;
+    inFlight.current = false;
+    again.current = false;
+    connectionId.current = null;
     // Another agent's page: never show the previous agent's data meanwhile.
     setData(EMPTY);
     const scheduled = throttle(load, 500, browserStreamDeps());
     schedule.current = scheduled;
     load();
     return () => {
-      active.current = false;
+      generation.current += 1; // drops whatever is still in flight
       scheduled.cancel();
       schedule.current = null;
     };
   }, [load]);
 
-  // Anything new on the stream may concern this agent (its events, children, tool calls).
-  const newest = live[0]?.storeSequence;
+  // New events of this agent's connection may concern it (its events, children, tool calls).
+  const newest = live[0];
   useEffect(() => {
-    if (newest !== undefined) schedule.current?.();
+    if (newest === undefined) return;
+    if (connectionId.current === null || newest.connectionId === connectionId.current) {
+      schedule.current?.();
+    }
   }, [newest]);
 
   return data;

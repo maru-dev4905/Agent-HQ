@@ -269,7 +269,9 @@ test('agent detail: main shows its two children and every tool call status (HQ-3
     await expect(relations.locator('p').first()).toContainText('main');
     const id = decodeURIComponent(page.url().split('/agents/')[1] ?? '');
     const { toolCalls } = (await (
-      await page.request.get(`${API_PATH}/tool-calls?agentInstanceId=${encodeURIComponent(id)}`)
+      await page.request.get(
+        `${API_PATH}/tool-calls?agentInstanceId=${encodeURIComponent(id)}&limit=50`,
+      )
     ).json()) as { toolCalls: { externalToolCallId: string; status: string }[] };
     expect(toolCalls.length).toBeGreaterThan(0);
     await expect(page.locator('[data-tool-call]')).toHaveCount(toolCalls.length);
