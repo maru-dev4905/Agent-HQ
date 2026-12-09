@@ -5,15 +5,40 @@
 > 상태: In Progress (2026-12-09 계획 작성, HQ-300)
 > 입력: [ui-ux](../../foundation/ui-ux.md) §4·§7·§8, [architecture](../../foundation/architecture.md) N6·N7·N7a, [domain-model](../../foundation/domain-model.md) N4·N5, TD-010(Timeline 전체 replay), TD-012(SIGKILL 세션), M2 결과([RES-002 §9](../../research/RES-002-claude-code-signals.md))
 > 각 Task의 Verification은 [quality-gates §3](../../engineering/quality-gates.md#3-위험도별-필수-gate)을 따른다. 리뷰는 로컬 독립 리뷰이며, CodeRabbit은 쓰지 않는다(2026-12-09).
+> 승인 공통: migration 적용·Docker·새 의존성은 CLAUDE.md §6 대상이다. 2026-12-09부터는 사용자 자율 진행 승인 범위 안에서 진행하고 Task 기록에 남긴다.
 
-## 범위 결정
-- **포함**: Overview, Agent 상세, Tool 활동, Trace View(세션별 span), 원본 Event 보기(Developer Mode), 누락·끊김·Stale 표현, 긴 목록 처리(TD-010), Dashboard = API 검증.
-- **제외(이유)**:
-  - Workspace/Project 전환: Phase 1은 로컬 단일 Workspace(security §5).
-  - Usage Summary: Claude Code adapter가 사용량을 보내지 않는다(Capability `tokenUsage: false`). 데이터가 생기면 추가한다.
-  - Mission Detail·Approval Inbox: Mission과 승인 신호의 출처가 아직 없다(M5).
-  - 이 Task 목록은 ui-ux §4 중 **데이터가 있는 것**만 다룬다. 없는 기능을 있는 것처럼 보이지 않게 하기 위해서다.
-- **M4 전제**: RES-004(3D 기술·목표 수준) 조사와 OQ-6(MVP 3D 최소 범위) ADR을 M3 안에서 끝낸다(HQ-309).
+## 범위와 대응표
+
+| 명세서 Phase 3 항목 | 처리 |
+|---|---|
+| Workspace / Project Switcher | 제외: Phase 1은 로컬 단일 Workspace(security §5) |
+| Agent Roster | HQ-304(Overview의 Agent 목록, v0 Roster 확장) |
+| Agent Detail | HQ-305 |
+| Mission / Task Timeline | Task 부분만 포함(HQ-305의 현재·지난 Task, HQ-306 Trace의 Task span). Mission은 제외(출처 없음, M5) |
+| Tool Activity | HQ-303(Read Model) + HQ-305(화면) |
+| Connection Health | HQ-304(Overview 요약), HQ-305(Agent의 Connection) |
+| Trace View | HQ-306 |
+| Unknown / Stale State | HQ-304·HQ-305(사유 문장), HQ-306(누락 구간) |
+| Usage Summary | 제외: Claude Code adapter가 사용량을 보내지 않음(Capability `tokenUsage: false`). 데이터가 생기면 추가 |
+| (ui-ux §4) Mission Detail·Approval Inbox | 제외: 출처 없음(M5) |
+| (ui-ux §7) 반응형 | 포함: 좁은 화면에서 Operations가 한 열로 읽힌다(HQ-304 AC). 3D 관련 항목은 M4 |
+| (ui-ux §8) 접근성·성능 | 포함: 키보드·Focus·색 외 식별(HQ-304), 가상화(HQ-308). Reduced Motion은 M3에 애니메이션이 없으므로 "애니메이션을 추가하지 않는다"로 충족(HQ-304 AC) |
+
+| 종료 조건 | 근거 Task |
+|---|---|
+| (1) Event 발생 후 UI 반영 | HQ-304~306(SSE 공용 구독), HQ-309 |
+| (2) 상태 → 원본 Event 추적 | HQ-307 |
+| (3) 끊김 표현 | HQ-304·HQ-305 |
+| (4) 누락 구간 표현 | HQ-306 |
+| (5) Dashboard = API | HQ-309 |
+
+- **M4 전제**: RES-004(3D 기술·목표 수준) 조사와 OQ-6(MVP 3D 최소 범위) ADR을 M3 안에서 끝낸다(HQ-310).
+- **Trace 데이터 결정**: span은 서버의 새 집계 없이 만든다. Event와 Tool 호출 Read Model에서 계산한다.
+  - Agent span: 그 Agent의 첫 Event부터 `agent.completed`·`agent.disconnected`까지
+  - Tool span: Read Model의 시작·종료
+  - 세션은 세션 목록 API로 고른다(HQ-302).
+  - 한계: 아주 긴 세션은 Event를 여러 페이지로 나눠 읽는다.
+- **화면 Task는 차례로 진행한다**(HQ-304 → 305 → 306 → 307 → 308). 모두 `apps/web`을 고치므로, 같은 파일을 동시에 수정하지 않기 위해서다(CLAUDE.md §5).
 
 ## 의존성
 
@@ -21,14 +46,15 @@
 |---|---|
 | HQ-300 | M2 종료 |
 | HQ-301 | HQ-300 |
-| HQ-302 | HQ-300 |
-| HQ-303 | HQ-301 |
-| HQ-304 | HQ-301, HQ-302, HQ-303 |
-| HQ-305 | HQ-302, HQ-303 |
-| HQ-306 | HQ-303 |
-| HQ-307 | HQ-301 |
-| HQ-308 | HQ-304~HQ-307 |
-| HQ-309 | HQ-300 (언제든 병행) |
+| HQ-302 | HQ-301, migration(인덱스) |
+| HQ-303 | HQ-301, migration |
+| HQ-304 | HQ-301 |
+| HQ-305 | HQ-302, HQ-303, HQ-304 |
+| HQ-306 | HQ-302, HQ-303, HQ-305 |
+| HQ-307 | HQ-306 |
+| HQ-308 | HQ-302, HQ-307 |
+| HQ-309 | HQ-304~HQ-308 |
+| HQ-310 | HQ-300 (언제든 병행) |
 
 ---
 
@@ -36,130 +62,186 @@
 - Status: In Review (2026-12-09) · Risk: 1 · Role: Coordinator → Reviewer
 - Objective: M3를 실행 가능한 Task로 나누고 범위(포함·제외)를 정한다.
 - Background: M2 종료(HQ-211), roadmap
-- Scope: 이 파일, backlog, roadmap, current-status, changelog
+- Scope: 이 파일, backlog, roadmap, current-status, changelog, CLAUDE.md §2, task-protocol DoD의 CodeRabbit 문구
 - Out of Scope: 구현
 - Interfaces: 없음
 - Dependencies: M2 종료
-- Files Expected to Change: 이 파일, `docs/tasks/backlog.md`, `docs/foundation/roadmap.md`, `docs/operations/{current-status,changelog}.md`, M2 파일(Done 확정), `CLAUDE.md` §2(현재 단계 문구 — 자율 진행 승인 범위에서 사실 갱신)
+- Files Expected to Change: 이 파일, `docs/tasks/backlog.md`, `docs/foundation/roadmap.md`, `docs/operations/{current-status,changelog}.md`, M2 파일(Done 확정), `CLAUDE.md` §2(현재 단계 문구 — 자율 진행 승인 범위에서 사실 갱신), `docs/agents/task-protocol.md`(DoD에서 CodeRabbit 제거, 2026-12-09 결정 반영)
 - Acceptance Criteria:
-  - [x] M3 Task마다 Scope·Out of Scope·AC·Dependencies·Files Expected to Change가 있다
-  - [x] 명세서 Phase 3 항목마다 포함 또는 제외(이유)가 정해져 있다
+  - [x] M3 Task마다 Scope·Out of Scope·Interfaces·AC·Dependencies·Files·Risks가 있다
+  - [x] 명세서 Phase 3 항목과 종료 조건마다 Task 또는 제외 이유가 정해져 있다(위 대응표)
 - Verification: 위험도 1 기준
 - Risks: 없음
+- Execution Log:
+  #### Run 2026-12-09-7
+  - agent_id: claude-code:main (Coordinator) · status: In Review
+  - 로컬 리뷰: 수정 요청 (High 3, Medium 7, Low 3) → 반영: 계약 Task(HQ-301) 분리, Trace 데이터 출처(세션 목록 API, span은 Event·Read Model로 계산), 세션 필터는 Connection+외부 세션 ID, `headCursor`, `unfinished`는 조회 때 계산, migration 의존성 명시, 화면 Task 순차 진행과 디렉터리 명시, HQ-308 목표값·데이터 생성 방법, 대응표, 접근성·반응형 AC, 문서 불일치(roadmap·M2 HQ-211·current-status·backlog·task-protocol DoD) 정리
 
-### HQ-301 — Query API 확장: Agent 상세·Event 필터·최근 N건
-- Status: Backlog · Risk: 3 (API 계약) · Role: Worker → Reviewer
-- Objective: Agent 한 명의 상세와 그 Agent의 Event만, 그리고 로그 끝에서부터 최근 N건을 조회할 수 있다.
-- Background: ui-ux §4 Agent Detail, TD-010(Dashboard가 매번 전체 로그를 받음)
-- Scope: `GET /workspaces/:id/agents/:agentInstanceId`(AgentView + 자식 Agent 목록), `GET .../events`에 `agentInstanceId`·`sessionId` 필터와 `before`(끝에서부터 역순 페이지) 추가, 계약(contracts)·architecture N7 갱신, Web 프록시 rewrite 경로 추가
-- Out of Scope: 화면(HQ-303~307)
-- Interfaces: Produces 계약 `AgentDetail`, `eventsQuerySchema` 확장
+### HQ-301 — M3 Query 계약
+- Status: Backlog · Risk: 3 (API 계약) · Role: Architect → Reviewer
+- Objective: M3 화면에 필요한 조회 계약을 먼저 정한다. 구현은 HQ-302·HQ-303이 한다.
+- Background: 분해 규칙(계약 먼저), TD-010, ui-ux §4
+- Scope: `packages/contracts`에 아래를 정의하고 architecture N7에 적는다.
+  - `AgentDetail`: AgentView와 자식 Agent 목록(같은 Connection 범위의 `parentExternalAgentId`)
+  - Event 조회 필터: `agentInstanceId`, `connectionId`+`externalSessionId`(세션은 Connection 범위의 외부 ID), `before`(끝에서부터 역순 페이지)
+    - `after`와 `before`를 함께 쓸 수 없다.
+    - 역순 응답에 `headCursor`를 넣어 그 지점부터 SSE를 이을 수 있게 한다.
+  - `SessionSummary`: Connection, 외부 세션 ID, 첫·마지막 Event 시각, Event 수, 메인 Agent, 종료 여부
+  - `ToolCallView`: 상태 `running|completed|failed|not_executed`, `notExecutedAt`, 시작·종료·소요 시간, Agent
+  - `unfinished`는 조회할 때 계산한다(N5 방식). 실행 중인 호출인데 그 세션의 메인 Agent가 `disconnected`이면 `unfinished`다.
+- Out of Scope: 저장·구현·화면
+- Interfaces: Produces 위 계약(HQ-302~308이 사용)
 - Dependencies: HQ-300
-- Files Expected to Change: `packages/contracts/src/query/**`, `packages/database/src/{query-store,event-store}.ts`, `apps/api/src/query/**`, `apps/web/next.config.ts`, `apps/api/test/query-stream.int.test.ts`, `docs/foundation/architecture.md` N7
+- Files Expected to Change: `packages/contracts/src/query/**`, `packages/contracts/src/*.test.ts`, `docs/foundation/architecture.md` N7
 - Acceptance Criteria:
-  - [ ] Agent 상세에 부모와 자식(같은 Connection 범위의 `parentExternalAgentId`)이 나온다. 없는 Agent는 404다
-  - [ ] Event 조회를 Agent·세션으로 거를 수 있고, `before`로 최근 N건을 역순 페이지로 받을 수 있다(cursor 규칙은 N7과 같음)
-  - [ ] 기존 조회·SSE 계약은 바뀌지 않는다(기존 테스트 통과)
+  - [ ] 잘못된 조합(`after`와 `before` 동시, 세션 필터에 Connection 없음)이 계약 테스트에서 거부된다
+  - [ ] 기존 계약은 바뀌지 않는다(기존 계약 테스트 통과, 새 필드는 선택)
+- Verification: 위험도 3 기준(순수 계약 → 계약 테스트로 G4 대체)
+- Risks: 계약만 있고 구현이 늦으면 Web이 404를 받는다 → HQ-302·303이 바로 뒤따른다
+
+### HQ-302 — Query 구현: Agent 상세·Event 필터·최근 N건·세션 목록
+- Status: Backlog · Risk: 3 (API·DB) · Role: Worker → Reviewer
+- Objective: HQ-301 계약 중 Agent 상세, Event 필터, `before`, 세션 목록을 구현한다.
+- Background: HQ-301
+- Scope:
+  - API: `GET /workspaces/:id/agents/:agentInstanceId`, `GET .../events`의 필터와 `before`, `GET .../sessions`
+  - 저장소 조회와 인덱스: `events(agent_instance_id, store_sequence)`, 세션 집계용 인덱스. migration이 필요하면 추가한다.
+  - Web 프록시 rewrite 경로 추가
+- Out of Scope: Tool 호출(HQ-303), 화면
+- Interfaces: Consumes HQ-301
+- Dependencies: HQ-301, migration(자율 진행 승인 범위)
+- Files Expected to Change: `packages/database/{prisma/**,src/query-store.ts,src/event-store.ts}`, `apps/api/src/query/**`, `apps/web/next.config.ts`, `apps/api/test/query-stream.int.test.ts`
+- Acceptance Criteria:
+  - [ ] 없는 Agent는 404, 자식 목록이 맞다
+  - [ ] 필터와 `before`가 계약대로 동작하고, `headCursor`부터 연 SSE에 빠짐·중복이 없다(통합 테스트)
+  - [ ] 세션 목록이 세션별 Event 수·종료 여부와 맞다
+  - [ ] 기존 조회·SSE 테스트가 통과한다
 - Verification: 위험도 3 기준 + G4
-- Risks: 인덱스 없는 필터는 큰 로그에서 느리다 → 필요한 인덱스를 함께 정한다(migration이면 기록)
+- Risks: 큰 로그에서 세션 집계 비용 → 인덱스와 측정(HQ-308에서 10만 건 측정)
 
-### HQ-302 — Tool 호출 Read Model
-- Status: Backlog · Risk: 3 (Projection·migration) · Role: Architect → Worker → Reviewer
-- Objective: Tool 호출마다 상태(실행 중·완료·실패·실행 안 됨·끝나지 않음), 시작·종료 시각, 소요 시간을 조회할 수 있다.
-- Background: ui-ux §4 Tool Activity·Trace, RES-002 §5.4(늦은 Post·`not_executed`가 둘 다 남음)
-- Scope: Projection `tool_call_state`(Connection·외부 호출 ID 단위), Projector 규칙(늦은 Post는 상태를 덮되 `not_executed` 기록도 보존), Replay 동일성, `GET .../tool-calls?agentInstanceId=`
+### HQ-303 — Tool 호출 Read Model
+- Status: Backlog · Risk: 3 (Projection·migration) · Role: Worker → Reviewer
+- Objective: Tool 호출마다 상태·시각·소요 시간을 조회할 수 있다.
+- Background: HQ-301 `ToolCallView`, RES-002 §5.4(늦은 Post와 `not_executed`가 둘 다 남음)
+- Scope:
+  - Projection `tool_call_state`: 키는 Connection·외부 호출 ID다. 시작·완료·실패를 반영하고, `not_executed`는 `notExecutedAt`에 기록한다.
+  - 늦은 Post가 오면 상태를 실제 결과로 바꾸되 `notExecutedAt`은 남긴다. 순서는 Projector의 전순서(isNewer)를 따른다.
+  - Replay 동일성을 지킨다.
+  - API: `GET .../tool-calls?agentInstanceId=|connectionId+externalSessionId=`, 조회할 때 `unfinished`를 계산한다.
+  - Web 프록시 경로를 추가한다.
 - Out of Scope: 화면
-- Interfaces: Produces `ToolCallView`
-- Dependencies: HQ-300
-- Files Expected to Change: `packages/database/prisma/**`(migration), `packages/database/src/projection-store.ts`, `apps/api/src/projection/**`, `apps/api/src/query/**`, `packages/contracts/src/query/**`, `apps/api/test/projection.int.test.ts`, `docs/foundation/domain-model.md` 통합 노트
+- Interfaces: Consumes HQ-301
+- Dependencies: HQ-301, migration(자율 진행 승인 범위)
+- Files Expected to Change: `packages/database/{prisma/**,src/projection-store.ts,src/query-store.ts}`, `apps/api/src/projection/**`, `apps/api/src/query/**`, `apps/web/next.config.ts`, `apps/api/test/projection.int.test.ts`, `docs/foundation/domain-model.md` 통합 노트, architecture N7
 - Acceptance Criteria:
-  - [ ] 시작만 있는 호출은 `running`(세션이 끝나면 `unfinished`)으로, `not_executed` 뒤 늦은 Post는 실제 결과로 보이되 두 기록이 모두 남는다
+  - [ ] 시작만 있는 호출은 `running`이고, 세션의 메인 Agent가 `disconnected`면 조회 결과가 `unfinished`다
+  - [ ] `not_executed` 뒤 늦은 Post가 오면 상태는 실제 결과이고 `notExecutedAt`이 남는다
   - [ ] 실시간 = Replay, 순서 무관 테스트를 통과한다
 - Verification: 위험도 3 기준 + G4
-- Risks: 세션 종료 판정은 `agent.disconnected`(main)만 쓴다(SIGKILL은 TD-012)
+- Risks: subagent의 끝나지 않은 호출은 세션의 메인 Agent 종료로 판단한다. SIGKILL은 판단하지 못한다(TD-012)
 
-### HQ-303 — Dashboard 구조: Overview와 라우팅
+### HQ-304 — Dashboard 구조: Overview·라우팅·접근성
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer
-- Objective: Overview(활성 Agent 수, 상태별 개수, 실패 Task, Connection 상태, Unknown·Stale 수)와 Agent 상세로 가는 링크, 키보드로 이동할 수 있는 구조를 만든다.
-- Background: ui-ux §2·§4 Overview·§8
-- Scope: Next.js 라우트(`/`, `/agents/[id]`), Overview 요약 카드(아이콘+텍스트), 공용 데이터 훅(SSE 하나를 페이지 간 공유), Focus 표시
-- Out of Scope: Agent 상세 내용(HQ-304)
+- Objective: Overview(활성 Agent 수, 상태별 개수, 실패 Task, Connection 상태, Unknown·Stale 수)와 Agent 목록·상세로 가는 링크, 키보드로 쓸 수 있는 구조를 만든다.
+- Background: ui-ux §2·§4·§7·§8
+- Scope: Next.js 라우트(`/`, `/agents/[id]` 자리), 공용 데이터 훅(SSE 하나를 페이지 간 공유), Overview 요약(아이콘+텍스트), Focus 표시, 좁은 화면에서 한 열 레이아웃
+- Out of Scope: 상세 내용(HQ-305)
+- Interfaces: Consumes 기존 Query API, HQ-301 링크 대상
 - Dependencies: HQ-301
-- Files Expected to Change: `apps/web/app/**`, `apps/web/lib/**`, `e2e/dashboard.spec.ts`
+- Files Expected to Change: `apps/web/app/{page.tsx,dashboard.tsx,layout.tsx,globals.css,components/**}`, `apps/web/lib/**`, `e2e/dashboard.spec.ts`
 - Acceptance Criteria:
-  - [ ] Overview 숫자가 같은 시점의 Query API 응답과 일치한다(테스트)
-  - [ ] Tab으로 주요 요소에 접근할 수 있고 Focus가 보인다
+  - [ ] Overview 숫자가 같은 시점의 Query API 응답과 일치한다(G5)
+  - [ ] Tab으로 주요 요소에 접근할 수 있고 Focus가 보인다. 상태는 색 없이도(아이콘+텍스트) 읽힌다
+  - [ ] 360px 폭에서 가로 스크롤 없이 읽힌다. 애니메이션을 추가하지 않는다(Reduced Motion)
 - Verification: 위험도 2 기준 + G5
+- Risks: 기존 v0 화면을 깨지 않도록 E2E를 함께 갱신한다
 
-### HQ-304 — Agent 상세 화면
+### HQ-305 — Agent 상세 화면
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer
-- Objective: Agent 하나의 역할·Runtime·상태(사유 포함)·부모/자식·현재 Task·Tool 활동·Event Timeline·Capability·Connection 상태를 한 화면에서 본다.
+- Objective: Agent 하나의 역할·Runtime·상태(사유 포함)·부모/자식·현재와 지난 Task·Tool 활동·Event Timeline·Capability·Connection 상태를 한 화면에서 본다.
 - Background: ui-ux §4 Agent Detail
-- Scope: `/agents/[id]` 화면(HQ-301 상세, HQ-302 Tool 호출, Agent 필터 Event)
-- Out of Scope: Trace(HQ-305)
-- Dependencies: HQ-301, HQ-302, HQ-303
-- Files Expected to Change: `apps/web/app/agents/**`, `apps/web/app/components/**`, `e2e/**`
+- Scope: `/agents/[id]` 화면(HQ-302 상세·필터, HQ-303 Tool 호출)
+- Out of Scope: Trace(HQ-306), 원본 Event(HQ-307)
+- Interfaces: Consumes HQ-302·HQ-303
+- Dependencies: HQ-302, HQ-303, HQ-304
+- Files Expected to Change: `apps/web/app/agents/**`, `apps/web/app/components/**`(새 컴포넌트), `e2e/**`
 - Acceptance Criteria:
-  - [ ] 위임 시나리오에서 main의 자식 2명이 보이고 각 Tool 호출 상태가 보인다(G5)
+  - [ ] 위임 시나리오에서 main의 자식 2명과 각 Tool 호출 상태가 보인다(G5)
   - [ ] `unknown`·Stale·끊김 사유가 문장으로 보인다
 - Verification: 위험도 2 기준 + G5
+- Risks: 없음
 
-### HQ-305 — Trace View
+### HQ-306 — Trace View
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer
-- Objective: 세션 하나의 Agent·Tool span을 부모-자식 관계, 시작·종료, 소요 시간, 상태, 누락 구간과 함께 본다.
-- Background: ui-ux §4 Trace View
-- Scope: 세션 선택, span 목록(들여쓰기 트리 + 막대), Gap 표시, 끝나지 않은 span 표시
-- Out of Scope: 원본 Event(HQ-306)
-- Dependencies: HQ-302, HQ-303
-- Files Expected to Change: `apps/web/app/**`, `apps/web/lib/**`, `e2e/**`
+- Objective: 세션 하나의 Agent·Task·Tool span을 부모-자식 관계, 시작·종료, 소요 시간, 상태, 누락 구간과 함께 본다.
+- Background: ui-ux §4 Trace View, 위 "Trace 데이터 결정"
+- Scope: 세션 목록과 선택(HQ-302), span 계산(Event·Tool 호출), 들여쓰기 트리와 막대, Gap 표시, 끝나지 않은 span 표시
+- Out of Scope: 원본 Event(HQ-307)
+- Interfaces: Consumes HQ-302·HQ-303
+- Dependencies: HQ-302, HQ-303, HQ-305
+- Files Expected to Change: `apps/web/app/trace/**`, `apps/web/lib/trace.ts`(+테스트), `e2e/**`
 - Acceptance Criteria:
   - [ ] 위임 시나리오의 trace에 main → worker·reviewer와 각 Tool span이 순서대로 보인다
   - [ ] Gap 시나리오에서 누락 구간이 span 사이에 표시된다
+  - [ ] span 계산은 단위 테스트로 고정한다(끝나지 않은 span, 순서 뒤섞인 Event)
 - Verification: 위험도 2 기준 + G5
+- Risks: 긴 세션은 페이지를 나눠 읽는다
 
-### HQ-306 — 원본 Event 보기 (Developer Mode)
+### HQ-307 — 원본 Event 보기 (Developer Mode)
 - Status: Backlog · Risk: 2 (콘텐츠 표시) · Role: Worker → Reviewer(보안)
-- Objective: 상태나 span에서 그 근거가 된 원본 Event(저장된 형태: 마스킹·필드 제거 후)를 열어 볼 수 있다.
+- Objective: Agent 상태와 Trace span에서 그 근거가 된 원본 Event(저장된 형태: 마스킹·필드 제거 후)를 열어 볼 수 있다.
 - Background: 종료 조건 (2), ui-ux §4 Trace "Raw Event 접근(Developer Mode)"
-- Scope: Developer Mode 토글(로컬 저장), Event 상세 패널(JSON, 텍스트로만 렌더링), Agent 상태의 `lastStoreSequence` → Event 링크
+- Scope: Developer Mode 토글(브라우저 로컬 저장), Event 상세 패널(JSON을 텍스트로만 렌더링), Agent의 `lastStoreSequence`와 span → Event 링크
 - Out of Scope: 원문(수집하지 않음)
-- Dependencies: HQ-303
-- Files Expected to Change: `apps/web/**`, `e2e/**`
+- Interfaces: Consumes Event 조회
+- Dependencies: HQ-306
+- Files Expected to Change: `apps/web/app/components/event-detail.tsx`, `apps/web/lib/**`, `e2e/**`
 - Acceptance Criteria:
-  - [ ] Agent의 현재 상태에서 그 상태를 만든 Event로 이동할 수 있다
+  - [ ] Agent의 현재 상태와 Trace span에서 근거 Event로 이동할 수 있다
   - [ ] 표시되는 내용은 API가 저장한 값뿐이고 XSS 테스트를 통과한다
 - Verification: 위험도 2 기준 + G5
+- Risks: 저장된 payload도 마스킹 뒤의 값이라 민감도가 낮지만, Developer Mode는 기본으로 꺼 둔다
 
-### HQ-307 — 긴 목록과 최근 N건 로드 (TD-010)
+### HQ-308 — 긴 목록과 최근 N건 로드 (TD-010)
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer
 - Objective: 로그가 커져도 Dashboard 첫 표시가 빠르고 긴 목록이 끊기지 않는다.
 - Background: TD-010, ui-ux §8(Virtualization)
-- Scope: Timeline이 `before`로 최근 N건만 받고 그 cursor부터 SSE를 연다, "이전 더 보기", 목록 가상화(새 의존성 없이 창 크기만큼만 렌더링)
-- Dependencies: HQ-301
-- Files Expected to Change: `apps/web/**`, `docs/operations/technical-debt.md`(TD-010)
+- Scope: Timeline이 `before`로 최근 N건만 받고 `headCursor`부터 SSE를 연다, "이전 더 보기", 목록 가상화(새 의존성 없이 보이는 범위만 렌더링), 10만 건 로그는 시뮬레이터 부하 모드(`generateLoad`, HQ-112)로 만든다
+- Out of Scope: 서버 측 성능 변경
+- Interfaces: Consumes HQ-302
+- Dependencies: HQ-302, HQ-307
+- Files Expected to Change: `apps/web/app/components/timeline.tsx`, `apps/web/lib/{stream,events}.ts`, `docs/operations/technical-debt.md`(TD-010), 측정 기록(RES-005 후속 절)
 - Acceptance Criteria:
-  - [ ] 이벤트 10만 건 로그에서 첫 표시 시간을 측정해 기록하고 TD-010을 닫는다
+  - [ ] 10만 건 로그에서 첫 표시가 기존(전체 replay)보다 빠르고 2 s 이내다. 측정해 기록하고 TD-010을 닫는다
+  - [ ] "이전 더 보기"로 빠짐·중복 없이 과거를 이어 읽는다(테스트)
+  - [ ] 1만 건을 받아도 DOM 노드 수가 보이는 범위에 비례한다(테스트)
 - Verification: 위험도 2 기준 + 측정 기록
+- Risks: 가상화는 새 의존성 없이 직접 구현한다. 접근성(스크린리더 순서)을 확인한다
 
-### HQ-308 — Dashboard = API 일치 검증과 M3 종료 점검
+### HQ-309 — Dashboard = API 일치 검증과 M3 종료 점검
 - Status: Backlog · Risk: 2 · Role: QA → Reviewer
 - Objective: 종료 조건 (1)~(5)를 자동 테스트(E2E)와 실제 세션으로 확인한다.
-- Scope: E2E에서 각 화면의 상태가 같은 시점 Query API 응답과 같은지 비교, 끊김·누락 시나리오, 실제 Claude Code 세션 1회로 확인
-- Dependencies: HQ-304~HQ-307
-- Files Expected to Change: `e2e/**`, M3 파일
+- Scope: E2E에서 각 화면의 상태가 같은 시점 Query API 응답과 같은지 비교, 끊김·누락 시나리오, 실제 Claude Code 세션 1회
+- Out of Scope: 새 기능
+- Interfaces: 없음
+- Dependencies: HQ-304~HQ-308
+- Files Expected to Change: `e2e/**`, 이 파일, `docs/research/RES-002-claude-code-signals.md`(실세션 기록)
 - Acceptance Criteria:
   - [ ] 종료 조건마다 근거(테스트·관찰)가 기록된다
 - Verification: 위험도 2 기준 + G5
+- Risks: 실세션은 HQ-211과 같은 방식(scratch 프로젝트, 합성 프롬프트)
 
-### HQ-309 — RES-004 3D 기술 조사와 OQ-6 ADR (Proposed)
+### HQ-310 — RES-004 3D 기술 조사와 OQ-6 ADR (Proposed)
 - Status: Backlog · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
 - Objective: M4 착수 전에 3D 기술 후보·목표 성능·대체 화면을 조사하고, MVP 3D 최소 범위(장식 vs 조작 인터페이스)를 ADR로 제안한다.
 - Background: RES-004, OQ-6, ui-ux §3·§7·§8, 명세서 Phase 4
 - Scope: 후보 비교(라이선스·번들 크기·접근성·Next.js 통합), 성능 목표(이벤트 폭주 시 렌더링이 수집을 방해하지 않음), ADR-0008(Proposed)
 - Out of Scope: 구현, 새 의존성 추가(ADR에서 제안만)
+- Interfaces: Produces ADR-0008(M4 Task 분해의 입력)
 - Dependencies: HQ-300
 - Files Expected to Change: `docs/research/RES-004-*.md`, `docs/research/README.md`, `docs/decisions/ADR-0008-*.md`, `docs/decisions/README.md`
 - Acceptance Criteria:
   - [ ] 후보마다 근거(공식 문서·버전·라이선스)가 있다
   - [ ] ADR-0008이 Proposed로 작성되고 사용자 결정 항목이 정리된다
 - Verification: 위험도 1 기준
+- Risks: Accepted는 사용자 승인. M4 Task는 그 뒤에 나눈다

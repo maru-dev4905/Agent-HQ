@@ -1,7 +1,7 @@
 # Backlog
 
 > 목적: 전체 Task 상태의 단일 원천. 상세는 마일스톤 파일을 본다. 의존성은 milestone 파일과 같은 내용으로 유지한다.
-> 관리 책임: Coordinator. 최종 갱신: 2026-11-27
+> 관리 책임: Coordinator. 최종 갱신: 2026-12-09
 > 마일스톤 M*n* = 기획 명세서 Phase *n* ([roadmap](../foundation/roadmap.md)). 위험도: 열린 Task는 0~3 숫자(HQ-006), 완료된 Task의 Low·Medium·High 표기는 이력으로 둔다(0~1·2·3)
 
 ## M0 — Harness Bootstrap / Phase 0 ([상세](milestones/M0-harness-bootstrap.md))
@@ -65,15 +65,16 @@ M2 Done (2026-12-09, HQ-211 PR #26). 종료 조건 점검은 M2 파일 머리말
 | ID | 제목 | 상태 | 위험도 | 의존성 |
 |---|---|---|---|---|
 | HQ-300 | M3 Task 분해 | In Review | 1 | M2 종료 |
-| HQ-301 | Query API 확장: Agent 상세·Event 필터·최근 N건 | Backlog | 3 | HQ-300 |
-| HQ-302 | Tool 호출 Read Model | Backlog | 3 | HQ-300 |
-| HQ-303 | Dashboard 구조: Overview와 라우팅 | Backlog | 2 | HQ-301 |
-| HQ-304 | Agent 상세 화면 | Backlog | 2 | HQ-301, HQ-302, HQ-303 |
-| HQ-305 | Trace View | Backlog | 2 | HQ-302, HQ-303 |
-| HQ-306 | 원본 Event 보기 (Developer Mode) | Backlog | 2 | HQ-303 |
-| HQ-307 | 긴 목록과 최근 N건 로드 (TD-010) | Backlog | 2 | HQ-301 |
-| HQ-308 | Dashboard = API 일치 검증과 M3 종료 점검 | Backlog | 2 | HQ-304~HQ-307 |
-| HQ-309 | RES-004 3D 기술 조사와 OQ-6 ADR (Proposed) | Backlog | 1 | HQ-300 |
+| HQ-301 | M3 Query 계약 | Backlog | 3 | HQ-300 |
+| HQ-302 | Query 구현: Agent 상세·Event 필터·최근 N건·세션 목록 | Backlog | 3 | HQ-301, migration |
+| HQ-303 | Tool 호출 Read Model | Backlog | 3 | HQ-301, migration |
+| HQ-304 | Dashboard 구조: Overview·라우팅·접근성 | Backlog | 2 | HQ-301 |
+| HQ-305 | Agent 상세 화면 | Backlog | 2 | HQ-302, HQ-303, HQ-304 |
+| HQ-306 | Trace View | Backlog | 2 | HQ-302, HQ-303, HQ-305 |
+| HQ-307 | 원본 Event 보기 (Developer Mode) | Backlog | 2 | HQ-306 |
+| HQ-308 | 긴 목록과 최근 N건 로드 (TD-010) | Backlog | 2 | HQ-302, HQ-307 |
+| HQ-309 | Dashboard = API 일치 검증과 M3 종료 점검 | Backlog | 2 | HQ-304~HQ-308 |
+| HQ-310 | RES-004 3D 기술 조사와 OQ-6 ADR (Proposed) | Backlog | 1 | HQ-300 |
 
 ## M4 이후 (개요)
-[roadmap](../foundation/roadmap.md)과 명세서 roadmap §7~§9를 본다. M4(3D Office)는 HQ-309의 ADR이 승인된 뒤 Task를 나눈다.
+[roadmap](../foundation/roadmap.md)과 명세서 roadmap §7~§9를 본다. M4(3D Office)는 HQ-310의 ADR이 승인된 뒤 Task를 나눈다.

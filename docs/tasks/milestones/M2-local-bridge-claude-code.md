@@ -412,7 +412,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - 표시 범위: features·controls·버전. `modes`·`events`는 표시하지 않는다(M3에서 필요하면 추가)
 
 ### HQ-211 — 실제 Claude Code 세션 관찰 검증
-- Status: In Review (2026-12-09) · Risk: 3 (관찰 대상 Agent에 hook 설치, Secret 검증) · Role: QA → Reviewer(보안)
+- Status: Done (2026-12-09, PR #26) · Risk: 3 (관찰 대상 Agent에 hook 설치, Secret 검증) · Role: QA → Reviewer(보안)
 - Objective: scratch 프로젝트의 실제 Claude Code 세션을 Bridge로 관찰해 M2 종료 조건을 확인한다.
 - Background: M2 종료 조건 (1)~(7), adapter-spec §6 "버전별 계약 테스트"
 - Scope: scratch 프로젝트(저장소 밖)에 HQ-207로 hook 설치 → 세션 시작, 프롬프트, Tool(성공·실패·거부), subagent, 종료(정상·SIGTERM·SIGKILL), Bridge 재시작·API 재시작 중 작업 → Dashboard 확인. Secret 비노출 검사(표식 Secret 문자열을 프롬프트·파일에 넣고 DB·API 로그·Bridge 파일 검색). 실제 입력과 HQ-202 픽스처의 차이 기록, Claude Code 버전 기록. 결과를 RES-002 후속 절(또는 새 RES)로 남기고 수집 파일 삭제 기록
