@@ -51,6 +51,29 @@ export interface TaskStateRow {
   orderKeys: Record<string, OrderKey>;
 }
 
+/**
+ * One tool call (HQ-303), keyed by connection and the runtime's call ID. `status` is what the
+ * events say (`running`, `completed`, `failed`, `not_executed`); `unfinished` is derived when
+ * read. Times are source times (occurredAt) as ISO strings.
+ */
+export interface ToolCallStateRow {
+  connectionId: string;
+  externalToolCallId: string;
+  workspaceId: string;
+  externalSessionId: string | null;
+  agentInstanceId: string;
+  toolName: string;
+  serverName: string | null;
+  status: string;
+  errorCode: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  durationMs: number | null;
+  notExecutedAt: string | null;
+  lastStoreSequence: bigint;
+  orderKeys: Record<string, OrderKey>;
+}
+
 /** Read-model access inside an EventStore transaction (same commit as the event). */
 export interface ProjectionTransaction {
   getAgent(agentInstanceId: string): Promise<AgentStateRow | null>;
@@ -66,10 +89,16 @@ export interface ProjectionTransaction {
   putAgent(row: AgentStateRow): Promise<void>;
   getTask(taskId: string): Promise<TaskStateRow | null>;
   putTask(row: TaskStateRow): Promise<void>;
+  getToolCall(connectionId: string, externalToolCallId: string): Promise<ToolCallStateRow | null>;
+  putToolCall(row: ToolCallStateRow): Promise<void>;
   /** Deletes every read-model row of the workspace (used by replay before re-applying). */
   clear(): Promise<void>;
   /** Inserts rows in bulk after `clear` (replay writes the folded result at once, HQ-113). */
-  insertAll(agents: AgentStateRow[], tasks: TaskStateRow[]): Promise<void>;
+  insertAll(
+    agents: AgentStateRow[],
+    tasks: TaskStateRow[],
+    toolCalls: ToolCallStateRow[],
+  ): Promise<void>;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -107,6 +136,43 @@ function toDb<
     lastReceivedAt: new Date(row.lastReceivedAt),
     orderKeys: row.orderKeys as unknown as Prisma.InputJsonValue,
     ...(lost === undefined ? {} : { connectionLostAt: lost === null ? null : new Date(lost) }),
+  };
+}
+
+type ToolCallDb = Omit<
+  ToolCallStateRow,
+  'startedAt' | 'endedAt' | 'notExecutedAt' | 'durationMs' | 'orderKeys'
+> & {
+  startedAt: Date | null;
+  endedAt: Date | null;
+  notExecutedAt: Date | null;
+  durationMs: bigint | null;
+  orderKeys: Prisma.JsonValue;
+};
+
+const toDate = (iso: string | null) => (iso === null ? null : new Date(iso));
+const toIso = (date: Date | null) => (date === null ? null : date.toISOString());
+
+export function toolCallFromDb(row: ToolCallDb): ToolCallStateRow {
+  return {
+    ...row,
+    startedAt: toIso(row.startedAt),
+    endedAt: toIso(row.endedAt),
+    notExecutedAt: toIso(row.notExecutedAt),
+    durationMs: row.durationMs === null ? null : Number(row.durationMs),
+    // orderKeys is only written by putToolCall with Record<string, OrderKey>.
+    orderKeys: row.orderKeys as unknown as Record<string, OrderKey>,
+  };
+}
+
+function toolCallToDb(row: ToolCallStateRow) {
+  return {
+    ...row,
+    startedAt: toDate(row.startedAt),
+    endedAt: toDate(row.endedAt),
+    notExecutedAt: toDate(row.notExecutedAt),
+    durationMs: row.durationMs === null ? null : BigInt(row.durationMs),
+    orderKeys: row.orderKeys as unknown as Prisma.InputJsonValue,
   };
 }
 
@@ -163,8 +229,29 @@ export function projectionTransaction(tx: Tx, workspaceId: string): ProjectionTr
         update: data,
       });
     },
-    async insertAll(agents, tasks) {
-      for (const row of [...agents, ...tasks]) guard(row.workspaceId);
+    async getToolCall(connectionId, externalToolCallId) {
+      const row = await tx.toolCallState.findFirst({
+        where: { connectionId, externalToolCallId, workspaceId },
+      });
+      return row === null ? null : toolCallFromDb(row);
+    },
+    async putToolCall(row) {
+      guard(row.workspaceId);
+      const data = toolCallToDb(row);
+      // The composite FKs to the connection and agent keep the row inside its workspace.
+      await tx.toolCallState.upsert({
+        where: {
+          connectionId_externalToolCallId: {
+            connectionId: row.connectionId,
+            externalToolCallId: row.externalToolCallId,
+          },
+        },
+        create: data,
+        update: data,
+      });
+    },
+    async insertAll(agents, tasks, toolCalls) {
+      for (const row of [...agents, ...tasks, ...toolCalls]) guard(row.workspaceId);
       const CHUNK = 1000;
       for (let i = 0; i < agents.length; i += CHUNK) {
         await tx.agentCurrentState.createMany({
@@ -176,8 +263,14 @@ export function projectionTransaction(tx: Tx, workspaceId: string): ProjectionTr
           data: tasks.slice(i, i + CHUNK).map((r) => toDb(r)),
         });
       }
+      for (let i = 0; i < toolCalls.length; i += CHUNK) {
+        await tx.toolCallState.createMany({
+          data: toolCalls.slice(i, i + CHUNK).map(toolCallToDb),
+        });
+      }
     },
     async clear() {
+      await tx.toolCallState.deleteMany({ where: { workspaceId } });
       await tx.agentCurrentState.deleteMany({ where: { workspaceId } });
       await tx.taskCurrentState.deleteMany({ where: { workspaceId } });
     },
@@ -188,13 +281,18 @@ export function projectionTransaction(tx: Tx, workspaceId: string): ProjectionTr
 export async function readProjections(
   db: Tx,
   workspaceId: string,
-): Promise<{ agents: AgentStateRow[]; tasks: TaskStateRow[] }> {
-  const [agents, tasks] = await Promise.all([
+): Promise<{ agents: AgentStateRow[]; tasks: TaskStateRow[]; toolCalls: ToolCallStateRow[] }> {
+  const [agents, tasks, toolCalls] = await Promise.all([
     db.agentCurrentState.findMany({ where: { workspaceId }, orderBy: { agentInstanceId: 'asc' } }),
     db.taskCurrentState.findMany({ where: { workspaceId }, orderBy: { taskId: 'asc' } }),
+    db.toolCallState.findMany({
+      where: { workspaceId },
+      orderBy: [{ connectionId: 'asc' }, { externalToolCallId: 'asc' }],
+    }),
   ]);
   return {
     agents: agents.map((r) => fromDb<AgentStateRow>(r)),
     tasks: tasks.map((r) => fromDb<TaskStateRow>(r)),
+    toolCalls: toolCalls.map(toolCallFromDb),
   };
 }

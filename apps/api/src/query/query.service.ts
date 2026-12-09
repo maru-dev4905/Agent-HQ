@@ -4,15 +4,18 @@ import {
   eventsQuerySchema,
   QUERY_LIMITS,
   sessionsQuerySchema,
+  toolCallsQuerySchema,
   type AgentDetail,
   type AgentList,
   type ConnectionList,
   type EventPage,
   type SessionList,
   type TaskList,
+  type ToolCallList,
 } from '@agent-hq/contracts';
 import {
   readProjections,
+  sessionKey,
   type DatabaseClient,
   type EventStore,
   type QueryStore,
@@ -20,7 +23,7 @@ import {
 import { DATABASE_CLIENT, EVENT_STORE } from '../tokens.js';
 import type { QuerySettings } from '../config.js';
 import { QUERY_CLOCK, QUERY_SETTINGS, QUERY_STORE } from './tokens.js';
-import { agentView, connectionView, eventView, taskView } from './views.js';
+import { agentView, connectionView, eventView, taskView, toolCallView } from './views.js';
 
 /** Parses a validated decimal cursor; `undefined` means "from the start". */
 export function toCursor(value: string | undefined): bigint {
@@ -186,6 +189,35 @@ export class QueryService {
         mainAgentInstanceId: r.mainAgentInstanceId,
         ended: r.ended,
       })),
+      truncated: rows.length > limit,
+    };
+  }
+
+  /** Tool calls of an agent or a session (HQ-303); `unfinished` is derived here. */
+  async toolCalls(workspaceId: string, query: unknown): Promise<ToolCallList> {
+    const parsed = toolCallsQuerySchema.safeParse(query);
+    if (!parsed.success) throw invalidQuery(parsed.error.issues);
+    await this.assertWorkspace(workspaceId);
+    const { agentInstanceId, connectionId, externalSessionId } = parsed.data;
+    const limit = parsed.data.limit ?? QUERY_LIMITS.defaultToolCallPage;
+    const rows = await this.store.listToolCalls(workspaceId, {
+      // The schema guarantees one scope: an agent, or connection + session.
+      ...(agentInstanceId !== undefined
+        ? { agentInstanceId }
+        : { connectionId: connectionId!, externalSessionId: externalSessionId! }),
+      limit: limit + 1,
+    });
+    const page = rows.slice(0, limit);
+    const running = new Map<string, { connectionId: string; externalSessionId: string }>();
+    for (const row of page) {
+      if (row.status === 'running' && row.externalSessionId !== null) {
+        const key = { connectionId: row.connectionId, externalSessionId: row.externalSessionId };
+        running.set(sessionKey(key), key);
+      }
+    }
+    const ended = await this.store.endedSessions(workspaceId, [...running.values()]);
+    return {
+      toolCalls: page.map((row) => toolCallView(row, ended)),
       truncated: rows.length > limit,
     };
   }

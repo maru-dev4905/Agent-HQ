@@ -2,6 +2,7 @@ import type { ConnectionStatus } from '@agent-hq/domain';
 import { Prisma } from './generated/prisma/client.js';
 import { toStoredEvent, type StoredEvent } from './event-store.js';
 import type { DatabaseClient } from './index.js';
+import { toolCallFromDb, type ToolCallStateRow } from './projection-store.js';
 
 /** A connection as shown to the UI: never the token hash. */
 export interface ConnectionView {
@@ -31,7 +32,26 @@ export interface QueryStore {
   agentRefs(workspaceId: string): Promise<AgentRef[]>;
   /** Sessions derived from the event log, most recent activity first (HQ-302). */
   listSessions(workspaceId: string, request: SessionRequest): Promise<SessionRow[]>;
+  /** Tool calls of an agent or a session, newest change first (HQ-303). */
+  listToolCalls(workspaceId: string, request: ToolCallRequest): Promise<ToolCallStateRow[]>;
+  /**
+   * Which of the given sessions have ended: the session's main agent (first `agent.connected`
+   * in projector order, as in `listSessions`) last reported `agent.disconnected`.
+   * Returns `JSON.stringify([connectionId, externalSessionId])` keys.
+   */
+  endedSessions(workspaceId: string, sessions: SessionKey[]): Promise<Set<string>>;
 }
+
+export type ToolCallRequest = (
+  { agentInstanceId: string } | { connectionId: string; externalSessionId: string }
+) & { limit: number };
+
+export interface SessionKey {
+  connectionId: string;
+  externalSessionId: string;
+}
+
+export const sessionKey = (s: SessionKey) => JSON.stringify([s.connectionId, s.externalSessionId]);
 
 export interface EventFilter {
   agentInstanceId?: string;
@@ -223,6 +243,52 @@ export function createQueryStore(db: DatabaseClient): QueryStore {
         mainAgentInstanceId: r.main_agent_instance_id,
         ended: r.ended === true,
       }));
+    },
+
+    async listToolCalls(workspaceId, request) {
+      const scope =
+        'agentInstanceId' in request
+          ? { agentInstanceId: request.agentInstanceId }
+          : { connectionId: request.connectionId, externalSessionId: request.externalSessionId };
+      const rows = await db.toolCallState.findMany({
+        where: { workspaceId, ...scope },
+        orderBy: { lastStoreSequence: 'desc' },
+        take: request.limit,
+      });
+      return rows.map(toolCallFromDb);
+    },
+
+    async endedSessions(workspaceId, sessions) {
+      if (sessions.length === 0) return new Set();
+      const connections = sessions.map((x) => x.connectionId);
+      const ids = sessions.map((x) => x.externalSessionId);
+      const rows = await db.$queryRaw<{ connection_id: string; external_session_id: string }[]>`
+        WITH wanted AS (
+          SELECT * FROM unnest(${connections}::text[], ${ids}::text[])
+            AS w(connection_id, external_session_id)
+        ),
+        main_agent AS (
+          SELECT DISTINCT ON (e.connection_id, e.external_session_id)
+                 e.connection_id, e.external_session_id, e.agent_instance_id
+          FROM events e
+          JOIN wanted w
+            ON w.connection_id = e.connection_id AND w.external_session_id = e.external_session_id
+          WHERE e.workspace_id = ${workspaceId} AND e.type = 'agent.connected'
+            AND e.agent_instance_id IS NOT NULL
+          -- Same order as listSessions (projector order).
+          ORDER BY e.connection_id, e.external_session_id, e.occurred_at, e.sequence NULLS FIRST,
+                   e.idempotency_key COLLATE "C"
+        )
+        SELECT m.connection_id, m.external_session_id
+        FROM main_agent m
+        JOIN agent_current_state a ON a.agent_instance_id = m.agent_instance_id
+        WHERE a.last_event_type = 'agent.disconnected'
+      `;
+      return new Set(
+        rows.map((r) =>
+          sessionKey({ connectionId: r.connection_id, externalSessionId: r.external_session_id }),
+        ),
+      );
     },
   };
 }

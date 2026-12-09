@@ -388,7 +388,7 @@ agent-hq/
 - `notExecutedAt`: adapter가 기록한 `not_executed` Event의 시각이다. 늦은 실제 결과가 와도 남는다.
 - `durationMs`: 런타임이 보고한 값이다. 계산하지 않는다.
 
-**구현 상태:** Event 필터·`before`, Agent 상세, 세션 목록은 HQ-302에서 구현했다(인덱스 `events(workspace_id, agent_instance_id, store_sequence)`). Tool 호출은 HQ-303에서 구현한다.
+**구현 상태:** Event 필터·`before`, Agent 상세, 세션 목록은 HQ-302에서 구현했다(인덱스 `events(workspace_id, agent_instance_id, store_sequence)`). Tool 호출은 HQ-303에서 구현했다(Read Model `tool_call_state`, 규칙은 domain-model N6).
 
 ### N8. Local Bridge 구조 (Accepted 2026-11-27, HQ-201)
 [ADR-0007](../decisions/ADR-0007-local-bridge.md): `Claude Code ─동기 command hook→ <BRIDGE_HOME>/spool (0700) → agent-hq-bridge run(매핑·세션 순번·JSONL outbox) ─HTTP(localhost)→ API`. Bridge는 outbound만 쓰고 포트를 열지 않는다.

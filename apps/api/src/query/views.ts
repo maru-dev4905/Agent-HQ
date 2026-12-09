@@ -4,8 +4,16 @@ import type {
   ConnectionView as ConnectionViewDto,
   EventView,
   TaskView,
+  ToolCallView,
 } from '@agent-hq/contracts';
-import type { AgentStateRow, ConnectionView, StoredEvent, TaskStateRow } from '@agent-hq/database';
+import {
+  sessionKey,
+  type AgentStateRow,
+  type ConnectionView,
+  type StoredEvent,
+  type TaskStateRow,
+  type ToolCallStateRow,
+} from '@agent-hq/database';
 import { shownAgentStatus } from '../projection/projector.js';
 
 // Mappers from storage rows to the wire contract. Internal fields (order keys, workspace
@@ -55,4 +63,23 @@ export function connectionView(row: ConnectionView): ConnectionViewDto {
 
 export function eventView(event: StoredEvent): EventView {
   return { ...event, storeSequence: event.storeSequence.toString() };
+}
+
+/**
+ * A tool call as shown (HQ-303). A call still `running` when its session has ended will not
+ * finish: it is shown as `unfinished` (derived on every read, never stored).
+ */
+export function toolCallView(row: ToolCallStateRow, endedSessions: Set<string>): ToolCallView {
+  const { orderKeys: _o, workspaceId: _w, lastStoreSequence, status, ...rest } = row;
+  const unfinished =
+    status === 'running' &&
+    row.externalSessionId !== null &&
+    endedSessions.has(
+      sessionKey({ connectionId: row.connectionId, externalSessionId: row.externalSessionId }),
+    );
+  return {
+    ...rest,
+    status: unfinished ? 'unfinished' : (status as ToolCallView['status']),
+    lastStoreSequence: lastStoreSequence.toString(),
+  };
 }

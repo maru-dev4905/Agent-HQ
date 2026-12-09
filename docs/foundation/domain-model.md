@@ -259,3 +259,11 @@ Workspace(로컬 단일), Project(선택), AgentConnection, AgentInstance, Task(
 - **Gap 대상**: 그 세션에 이벤트가 있는 Agent 중, 구멍 이전의 마지막 이벤트가 `agent.disconnected`인 Agent는 제외한다(이미 떠남). 구멍 뒤에 다시 연결한 Agent도 이 기준으로 제외된다.
 - **Stale**: 조회 시점에 계산하는 표시 속성이다. `now - lastReceivedAt > staleThresholdMs`(기본 5분, `STALE_THRESHOLD_MS`). 서버 수신 시각을 쓰므로 소스 시계가 틀려도 영향이 없다. `observedStatus`는 바꾸지 않는다. 기본값 5분은 LLM 응답 대기처럼 이벤트 없이 일하는 시간을 고려한 잠정값이다 (사용 경험으로 조정).
 - **한계**: 세션의 첫 이벤트가 빠진 경우는 `sequence`가 0이나 1에서 시작한다는 계약이 없어 감지하지 않는다. 세션 마지막 이벤트들이 빠진 경우도 `sequence`로는 알 수 없다. 이런 경우는 연결 끊김과 Stale 표시로 드러난다.
+
+
+### N6. Tool 호출 상태 (HQ-303, 2026-12-10, Proposed)
+- **키**: Connection + 런타임 호출 ID(`externalToolCallId`). Read Model `tool_call_state`이며 Replay로 다시 만든다.
+- **상태**: `tool.call.started` → `running`, `tool.call.completed` → `completed`, `tool.call.failed` → `failed`. 단 `errorCode: "not_executed"`이면 `not_executed`다(Adapter의 추정, RES-002 §5.4).
+- **근거의 강도**: 실제 결과(`completed`·`failed`) > `not_executed` > `running`. 강도가 높은 이벤트가 이기고, 같은 강도에서는 Projector 전순서(isNewer)로 더 새로운 것이 이긴다. 그래서 늦게 온 실제 결과는 소스 시각과 관계없이 `not_executed`를 바꾼다. `notExecutedAt`은 남는다. 이 비교도 전순서이므로 도착 순서와 무관하다.
+- **상태를 정한 이벤트가 함께 정하는 값**: `errorCode`, `endedAt`(소스 시각), `durationMs`(payload 그대로. 시각 차이로 계산하지 않는다).
+- **`unfinished`**: 저장하지 않고 조회할 때 계산한다. `running`이고 그 세션의 메인 Agent(Projector 순서로 첫 `agent.connected`)가 마지막으로 `agent.disconnected`를 보냈으면 `unfinished`다. subagent의 호출도 세션의 메인 Agent로 판단한다. SIGKILL로 끝난 세션은 판단하지 못한다(TD-012).

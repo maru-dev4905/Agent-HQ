@@ -1,5 +1,11 @@
 import type { AgentObservedStatus, TaskStatus } from '@agent-hq/domain';
-import type { AgentStateRow, OrderKey, StoredEvent, TaskStateRow } from '@agent-hq/database';
+import type {
+  AgentStateRow,
+  OrderKey,
+  StoredEvent,
+  TaskStateRow,
+  ToolCallStateRow,
+} from '@agent-hq/database';
 
 /**
  * Pure projection of events into current-state rows (HQ-106, ADR-0002).
@@ -274,6 +280,112 @@ export function projectTask(prev: TaskStateRow | null, event: StoredEvent): Task
   }
   row.lastEventAt = maxIso(row.lastEventAt, key.occurredAt);
   row.lastReceivedAt = maxIso(row.lastReceivedAt, new Date(event.receivedAt).toISOString());
+  row.lastStoreSequence = maxBig(row.lastStoreSequence, event.storeSequence);
+  return row;
+}
+
+/** `errorCode` the adapter uses for a call it decided never ran (RES-002 §5.4). */
+export const NOT_EXECUTED = 'not_executed';
+
+/**
+ * Strength of the evidence behind a tool call status. A real result (`completed`/`failed`)
+ * proves what happened and beats the adapter's `not_executed` inference, which beats a bare
+ * start. Within one strength the newer event (isNewer) wins. Comparing (strength, order key)
+ * is still a total order, so the result does not depend on arrival order — and a late real
+ * result replaces `not_executed` even if its source time were earlier.
+ */
+const TOOL_STATUS_STRENGTH: Record<string, number> = {
+  running: 0,
+  not_executed: 1,
+  completed: 2,
+  failed: 2,
+};
+
+function toolStatusFor(event: StoredEvent): string | null {
+  switch (event.type) {
+    case 'tool.call.started':
+      return 'running';
+    case 'tool.call.completed':
+      return 'completed';
+    case 'tool.call.failed':
+      return event.payload.errorCode === NOT_EXECUTED ? NOT_EXECUTED : 'failed';
+    default:
+      return null;
+  }
+}
+
+/** Next tool call row for an event, or null when the event is not a tool call (HQ-303). */
+export function projectToolCall(
+  prev: ToolCallStateRow | null,
+  event: StoredEvent,
+): ToolCallStateRow | null {
+  const status = toolStatusFor(event);
+  if (status === null || event.agentInstanceId === undefined) return null;
+  // Narrowed by toolStatusFor: all three tool event payloads carry these.
+  const payload = event.payload as {
+    toolName: string;
+    externalToolCallId: string;
+    serverName?: string;
+    durationMs?: number;
+    errorCode?: string;
+  };
+  const key = orderKeyOf(event);
+  const row: ToolCallStateRow = prev
+    ? { ...prev, orderKeys: { ...prev.orderKeys } }
+    : {
+        connectionId: event.connectionId,
+        externalToolCallId: payload.externalToolCallId,
+        workspaceId: event.workspaceId,
+        externalSessionId: null,
+        agentInstanceId: event.agentInstanceId,
+        toolName: payload.toolName,
+        serverName: null,
+        status,
+        errorCode: null,
+        startedAt: null,
+        endedAt: null,
+        durationMs: null,
+        notExecutedAt: null,
+        lastStoreSequence: event.storeSequence,
+        orderKeys: {},
+      };
+  const keys = row.orderKeys;
+
+  const current = keys['status'];
+  const stronger =
+    current === undefined ||
+    TOOL_STATUS_STRENGTH[status]! > TOOL_STATUS_STRENGTH[row.status]! ||
+    (TOOL_STATUS_STRENGTH[status] === TOOL_STATUS_STRENGTH[row.status] && isNewer(key, current));
+  if (stronger) {
+    row.status = status;
+    row.errorCode = status === 'running' ? null : (payload.errorCode ?? null);
+    row.endedAt = status === 'running' ? null : key.occurredAt;
+    row.durationMs = status === 'running' ? null : (payload.durationMs ?? null);
+    keys['status'] = key;
+  }
+  if (status === 'running' && isNewer(key, keys['started'])) {
+    row.startedAt = key.occurredAt;
+    keys['started'] = key;
+  }
+  // Kept even when a real result replaces the status (the adapter's decision is history).
+  if (status === NOT_EXECUTED && isNewer(key, keys['notExecuted'])) {
+    row.notExecutedAt = key.occurredAt;
+    keys['notExecuted'] = key;
+  }
+  if (isNewer(key, keys['identity'])) {
+    row.toolName = payload.toolName;
+    row.agentInstanceId = event.agentInstanceId;
+    keys['identity'] = key;
+  }
+  if (payload.serverName !== undefined && isNewer(key, keys['serverName'])) {
+    row.serverName = payload.serverName;
+    keys['serverName'] = key;
+  }
+  const session = event.source.externalSessionId;
+  if (session !== undefined && isNewer(key, keys['session'])) {
+    row.externalSessionId = session;
+    keys['session'] = key;
+  }
   row.lastStoreSequence = maxBig(row.lastStoreSequence, event.storeSequence);
   return row;
 }

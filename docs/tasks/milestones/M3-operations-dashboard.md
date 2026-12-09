@@ -116,7 +116,7 @@
     - Files(실제): `apps/api/src/query/query.service.ts`, `apps/api/test/query-stream.int.test.ts`
 
 ### HQ-302 — Query 구현: Agent 상세·Event 필터·최근 N건·세션 목록
-- Status: In Review (2026-12-10) · Risk: 3 (API·DB) · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #29) · Risk: 3 (API·DB) · Role: Worker → Reviewer
 - Objective: HQ-301 계약 중 Agent 상세, Event 필터, `before`, 세션 목록을 구현한다.
 - Background: HQ-301
 - Scope:
@@ -136,7 +136,7 @@
 - Risks: 큰 로그에서 세션 집계 비용 → 인덱스와 측정(HQ-308에서 10만 건 측정)
 - Execution Log:
   #### Run 2026-12-10-1
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - query-store: `readEventPage`(앞으로·뒤로, AND 필터), `agentRefs`, `listSessions`(SQL 한 번. Projector 순서로 메인 Agent를 고르고, HQ gap은 구간 단위로 셈)
     - migration `20261209020000_events_agent_index`, dev DB에 적용(자율 진행 승인)
@@ -152,7 +152,7 @@
   - verification: 통합 테스트(거꾸로 읽는 페이지·`headCursor` 이음·빈 페이지, Agent·세션 필터, Agent 상세 부모·자식·404, 세션 목록·`truncated`, `gapCount`=구간 1개), `pnpm verify`(337), `pnpm test:integration`(87)
 
 ### HQ-303 — Tool 호출 Read Model
-- Status: Backlog · Risk: 3 (Projection·migration) · Role: Worker → Reviewer
+- Status: In Review (2026-12-10) · Risk: 3 (Projection·migration) · Role: Worker → Reviewer
 - Objective: Tool 호출마다 상태·시각·소요 시간을 조회할 수 있다.
 - Background: HQ-301 `ToolCallView`, RES-002 §5.4(늦은 Post와 `not_executed`가 둘 다 남음)
 - Scope:
@@ -166,11 +166,21 @@
 - Dependencies: HQ-301, migration(자율 진행 승인 범위)
 - Files Expected to Change: `packages/database/{prisma/**,src/projection-store.ts,src/query-store.ts}`, `apps/api/src/projection/**`, `apps/api/src/query/**`, `apps/web/next.config.ts`, `apps/api/test/projection.int.test.ts`, `docs/foundation/domain-model.md` 통합 노트, architecture N7
 - Acceptance Criteria:
-  - [ ] 시작만 있는 호출은 `running`이고, 세션의 메인 Agent가 `disconnected`면 조회 결과가 `unfinished`다
-  - [ ] `not_executed` 뒤 늦은 Post가 오면 상태는 실제 결과이고 `notExecutedAt`이 남는다
-  - [ ] 실시간 = Replay, 순서 무관 테스트를 통과한다
+  - [x] 시작만 있는 호출은 `running`이고, 세션의 메인 Agent가 `disconnected`면 조회 결과가 `unfinished`다
+  - [x] `not_executed` 뒤 늦은 Post가 오면 상태는 실제 결과이고 `notExecutedAt`이 남는다
+  - [x] 실시간 = Replay, 순서 무관 테스트를 통과한다
 - Verification: 위험도 3 기준 + G4
 - Risks: subagent의 끝나지 않은 호출은 세션의 메인 Agent 종료로 판단한다. SIGKILL은 판단하지 못한다(TD-012)
+- Execution Log:
+  #### Run 2026-12-10-2
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - migration `20261210010000_tool_call_state`(PK: connection + 호출 ID, Connection·Agent 복합 FK, Agent·세션 인덱스), dev DB 적용
+    - `projectToolCall`: 근거의 강도(실제 결과 > `not_executed` > `running`) + isNewer. 늦은 실제 결과는 소스 시각과 관계없이 이긴다. `notExecutedAt` 유지(domain-model N6)
+    - 실시간·배치·Replay 세 경로 모두 같은 `applyToProjections`를 쓴다. `readProjections`에 `toolCalls` 추가(Replay 비교 대상이 됨)
+    - `GET …/tool-calls`: Agent 또는 세션 범위, 최신 변경 순, `truncated`. `unfinished`는 페이지의 `running` 호출이 속한 세션만 골라 메인 Agent 종료 여부를 한 번에 조회한다
+    - Web rewrite는 HQ-302에서 이미 `tool-calls`를 포함
+  - verification: 단위 테스트(시작만, 늦은 결과 순서 무관, 더 이른 소스 시각의 실제 결과, `not_executed`만), 시뮬레이터 순서 무관 테스트가 Tool 호출까지 비교, 통합 테스트(Agent·세션 범위, `unfinished`, 늦은 결과, 400, 실시간 = Replay)
 
 ### HQ-304 — Dashboard 구조: Overview·라우팅·접근성
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer
