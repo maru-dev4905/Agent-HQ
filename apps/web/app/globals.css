@@ -279,3 +279,43 @@ td {
 .reasons li {
   padding: 2px 0;
 }
+nav {
+  display: flex;
+  gap: 12px;
+}
+.trace {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.trace-row {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.trace-track {
+  height: 6px;
+  margin-top: 2px;
+  background: color-mix(in srgb, var(--line) 40%, transparent);
+}
+.trace-bar {
+  height: 100%;
+  background: currentColor;
+}
+/* Open span: hatched instead of solid, so it does not read as finished (not by colour). */
+.trace-bar.open {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px);
+}
+.kind-gap .trace-text {
+  color: var(--unknown);
+  font-weight: 600;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

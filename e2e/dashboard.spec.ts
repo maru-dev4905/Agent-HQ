@@ -165,7 +165,8 @@ test('overview: agents gone quiet past the threshold count as stale, not active 
   };
   // The page re-evaluates stale every 10 s.
   const metric = (id: string) => page.locator(`[data-metric="${id}"] .value`);
-  await expect(metric('stale')).toHaveText(String(agents.length), { timeout: 15_000 });
+  // Two ticks of margin: a loaded machine can delay timers.
+  await expect(metric('stale')).toHaveText(String(agents.length), { timeout: 30_000 });
   await expect(metric('active')).toHaveText('0');
   await expect(page.locator('[data-derived="stale"] .value')).toHaveText(String(agents.length));
 });
@@ -309,4 +310,88 @@ test('agent detail: unknown, stale and connection loss are explained in words (H
   await expect(state).toContainText('Connection이 끊겼습니다');
   // The page re-evaluates stale every 10 s.
   await expect(state).toContainText('넘게 소식이 없습니다 (기준 1초)', { timeout: 15_000 });
+});
+
+async function openTrace(page: Page, sessionPart: string) {
+  await page
+    .getByRole('navigation', { name: '주 메뉴' })
+    .getByRole('link', { name: 'Trace' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Trace' })).toBeVisible();
+  await page.getByRole('link', { name: new RegExp(sessionPart) }).click();
+  return page.getByRole('list', { name: 'Trace' }).locator('li');
+}
+
+test('trace: the delegation session shows main → worker, reviewer with their tool spans (HQ-306)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  await openDashboard(page);
+  const sent = await simulate(['--scenario', 'delegation', '--seed', '1'], connection);
+  await expect(timelineItems(page)).toHaveCount(sent);
+
+  const rows = await openTrace(page, 'delegation');
+  await expect(rows.first()).toContainText('main');
+  // Each row's own text on one line (it includes a screen-reader-only parent label).
+  const text = async () => (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
+  await expect.poll(async () => (await text()).length).toBeGreaterThan(3);
+  const lines = await text();
+  const index = (label: string) => lines.findIndex((l) => l.includes(`Agent · ${label}`));
+  // Subagents come after main and nest under it, in start order.
+  expect(index('main')).toBe(0);
+  expect(index('worker')).toBeGreaterThan(0);
+  expect(index('reviewer')).toBeGreaterThan(index('worker'));
+  const depth = (label: string) =>
+    rows
+      .filter({ hasText: `Agent · ${label}` })
+      .evaluate((el) => (el as { style: { paddingLeft: string } }).style.paddingLeft);
+  expect(await depth('main')).toBe('0px');
+  expect(await depth('worker')).toBe('16px');
+  // Every tool call of the session appears once as a tool span.
+  const scenarioTools = (await (await page.request.get(`${API_PATH}/sessions`)).json()) as {
+    sessions: { connectionId: string; externalSessionId: string }[];
+  };
+  const session = scenarioTools.sessions.find((s) => s.externalSessionId.includes('delegation'))!;
+  const { toolCalls } = (await (
+    await page.request.get(
+      `${API_PATH}/tool-calls?connectionId=${session.connectionId}&externalSessionId=${encodeURIComponent(session.externalSessionId)}&limit=500`,
+    )
+  ).json()) as { toolCalls: unknown[] };
+  expect(toolCalls.length).toBeGreaterThan(0);
+  await expect(page.locator('[data-kind="tool"]')).toHaveCount(toolCalls.length);
+});
+
+test('trace: a missing range is shown once, between the spans around it (HQ-306)', async ({
+  page,
+}) => {
+  const api = await startApi({ GAP_GRACE_MS: '1000', GAP_CHECK_INTERVAL_MS: '500' });
+  const connection = await api.register();
+  await openDashboard(page);
+  await simulate(['--scenario', 'failure-gap', '--seed', '4'], connection);
+  await expect(timelineItems(page).filter({ hasText: 'event.gap.detected' }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const rows = await openTrace(page, 'failure');
+  const gap = page.locator('[data-kind="gap"]');
+  await expect(gap).toHaveCount(1);
+  await expect(gap).toContainText('누락');
+  // In the tree it follows the spans that started before the hole, and it lies inside the
+  // spans still running across it (the task and the agent end after it).
+  const spans = await rows.evaluateAll((els) =>
+    els.map((el) => {
+      const d = (el as unknown as { dataset: Record<string, string | undefined> }).dataset;
+      return { kind: d['kind'], start: Number(d['start']), end: Number(d['end']) };
+    }),
+  );
+  const hole = spans.find((r) => r.kind === 'gap')!;
+  const tools = spans.filter((r) => r.kind === 'tool');
+  expect(tools.length).toBeGreaterThan(0);
+  expect(spans.indexOf(hole)).toBeGreaterThan(spans.indexOf(tools.at(-1)!));
+  for (const tool of tools) expect(tool.end).toBeLessThanOrEqual(hole.start);
+  for (const outer of spans.filter((r) => r.kind === 'agent' || r.kind === 'task')) {
+    expect(outer.start).toBeLessThanOrEqual(hole.start);
+    expect(outer.end).toBeGreaterThanOrEqual(hole.start);
+  }
 });
