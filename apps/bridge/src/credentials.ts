@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { InsecurePathError, type BridgePaths } from './home.js';
-import { writeFully } from './outbox.js';
+import { writeFully } from './fsutil.js';
 
 /**
  * The connection token, stored only in `<BRIDGE_HOME>/credentials.json` (0600, ADR-0007 §5).

@@ -11,7 +11,8 @@ import {
 import { join } from 'node:path';
 import type { Credentials } from './credentials.js';
 import type { BridgePaths } from './home.js';
-import { Outbox, writeFully } from './outbox.js';
+import { writeFully } from './fsutil.js';
+import { Outbox } from './outbox.js';
 import { Processor } from './processor.js';
 import { Sender, type QuarantineRecord, type SendOutcome } from './sender.js';
 

@@ -19,7 +19,7 @@ import { Outbox } from './outbox.js';
 import { Processor } from './processor.js';
 import { acquireRunLock, runLock } from './runtime.js';
 import { Sender, type QuarantineRecord } from './sender.js';
-import { listSpool, sessionKey, SPOOL_LIMITS, writeSpoolEntry } from './spool.js';
+import { listSpool, readSpoolEntry, sessionKey, SPOOL_LIMITS, writeSpoolEntry } from './spool.js';
 
 const euid = process.geteuid?.() ?? -1;
 const SESSION = '3f2a9c1e-0000-4000-8000-0000000000bb';
@@ -172,6 +172,15 @@ describe('spool (ADR-0007 §2, §3)', () => {
       'ignored',
     );
     expect(listSpool(paths)).toEqual([]);
+  });
+});
+
+describe('spool entries of another user', () => {
+  it('are not read (uid differs)', () => {
+    hook('SessionStart');
+    const [name] = listSpool(paths);
+    expect(readSpoolEntry(paths, name ?? '', euid)).not.toBeNull();
+    expect(readSpoolEntry(paths, name ?? '', euid + 1)).toBeNull();
   });
 });
 

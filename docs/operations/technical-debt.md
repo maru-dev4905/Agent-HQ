@@ -118,3 +118,13 @@
 - Verification Method: 이벤트 10만 건 로그에서 Dashboard 첫 표시 시간 측정.
 - Related Tasks: HQ-109, HQ-112
 - Created / Updated: 2026-11-25
+
+### TD-011 — hook 명령이 저장소 `dist` 모듈을 실행한다 (ADR-0007 §1과 차이)
+- Status / Priority: Open / Medium
+- Description: ADR-0007 §1은 hook 명령을 "의존성 없는 단일 JS 파일"로 정했다. 번들러를 새 의존성으로 들이지 않으려고, HQ-206은 `apps/bridge/dist/hook-bin.js`가 `apps/bridge`·`packages/adapter-claude-code`의 `dist` 모듈을 import하는 방식으로 구현했다(외부 npm 의존성 없음, zod도 안 씀).
+- Impact: 저장소를 지우거나 옮기거나 빌드가 불완전하면 hook이 아무것도 기록하지 못한다. 이때도 동적 import 실패를 잡아 종료 코드 0으로 조용히 끝나므로 Claude Code는 막지 않는다. 다만 신호는 유실되고 유실 기록도 남지 않는다.
+- Proposed Solution: HQ-207 `status`·`install`이 hook 경로와 두 `dist`가 있는지 검사한다. 배포 형태를 정할 때 단일 파일 번들(빌드 단계 추가)이나 ADR 갱신을 결정한다.
+- Verification Method: 빌드 산출물 일부를 지운 상태에서 `status`가 경고하는지 확인한다.
+- Related Tasks: HQ-206, HQ-207
+- Created / Updated: 2026-12-09
+

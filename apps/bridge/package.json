@@ -10,7 +10,8 @@
     }
   },
   "bin": {
-    "agent-hq-bridge": "./dist/bin.js"
+    "agent-hq-bridge": "./dist/bin.js",
+    "agent-hq-hook": "./dist/hook-bin.js"
   },
   "scripts": {
     "bridge": "node dist/bin.js"
