@@ -211,7 +211,7 @@ test('keyboard and navigation: visible focus, agent page, one shared stream (HQ-
   // Focus moved to the new page's content.
   await expect(page.locator('#content')).toBeFocused();
   await expect(page.getByRole('heading', { level: 1, name: 'worker' })).toBeVisible();
-  await expect(page.getByText('유휴')).toBeVisible();
+  await expect(page.locator('[data-agent-state]')).toContainText('유휴');
 
   await page.getByRole('link', { name: '← Operations로' }).click();
   await expect(agentRows(page)).toHaveCount(3);
@@ -234,4 +234,77 @@ test('narrow screen: 360 px wide reads in one column without horizontal scrollin
     'document.documentElement.scrollWidth - document.documentElement.clientWidth',
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('agent detail: main shows its two children and every tool call status (HQ-305)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  await openDashboard(page);
+  const sent = await simulate(['--scenario', 'delegation', '--seed', '1'], connection);
+  await expect(timelineItems(page)).toHaveCount(sent);
+
+  await agentRow(page, 'main').getByRole('link', { name: 'main' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'main' })).toBeVisible();
+  const children = page.getByRole('list', { name: '자식 Agent' }).locator('li');
+  await expect(children).toHaveCount(2);
+  await expect(children.filter({ hasText: 'worker' })).toHaveCount(1);
+  await expect(children.filter({ hasText: 'reviewer' })).toHaveCount(1);
+
+  // Each child's page lists its tool calls with the status the API reports.
+  const labels: Record<string, string> = {
+    running: '실행 중',
+    completed: '완료',
+    failed: '실패',
+    not_executed: '실행 안 됨',
+    unfinished: '끝나지 않음',
+  };
+  for (const name of ['worker', 'reviewer']) {
+    await children.filter({ hasText: name }).getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    const relations = page.locator('section', {
+      has: page.getByRole('heading', { name: '부모 / 자식' }),
+    });
+    await expect(relations.locator('p').first()).toContainText('main');
+    const id = decodeURIComponent(page.url().split('/agents/')[1] ?? '');
+    const { toolCalls } = (await (
+      await page.request.get(`${API_PATH}/tool-calls?agentInstanceId=${encodeURIComponent(id)}`)
+    ).json()) as { toolCalls: { externalToolCallId: string; status: string }[] };
+    expect(toolCalls.length).toBeGreaterThan(0);
+    await expect(page.locator('[data-tool-call]')).toHaveCount(toolCalls.length);
+    for (const call of toolCalls) {
+      // Runtime call IDs are shown as text (never put into attributes: untrusted data).
+      const row = page.locator('[data-tool-call]').filter({ hasText: call.externalToolCallId });
+      await expect(row).toContainText(labels[call.status] ?? call.status);
+    }
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1, name: 'main' })).toBeVisible();
+  }
+});
+
+test('agent detail: unknown, stale and connection loss are explained in words (HQ-305)', async ({
+  page,
+}) => {
+  const api = await startApi({
+    HEARTBEAT_DEGRADED_MS: '1000',
+    HEARTBEAT_DISCONNECTED_MS: '2000',
+    HEALTH_CHECK_INTERVAL_MS: '500',
+    GAP_GRACE_MS: '600000',
+    STALE_THRESHOLD_MS: '1000',
+  });
+  const connection = await api.register();
+  await openDashboard(page);
+  const scenario = ['--scenario', 'failure-gap', '--seed', '4'];
+  const total = await scenarioLength(scenario);
+  await simulate([...scenario, '--cut-after', String(total - 1)], connection);
+  await api.heartbeat(connection);
+  await expect(agentRow(page, 'main')).toContainText('알 수 없음', { timeout: 15_000 });
+
+  await agentRow(page, 'main').getByRole('link', { name: 'main' }).click();
+  const state = page.locator('section', { has: page.getByRole('heading', { name: '현재 상태' }) });
+  await expect(state).toContainText('연결이 끊긴 뒤 소식이 없음');
+  await expect(state).toContainText('Connection이 끊겼습니다');
+  // The page re-evaluates stale every 10 s.
+  await expect(state).toContainText('넘게 소식이 없습니다 (기준 1초)', { timeout: 15_000 });
 });

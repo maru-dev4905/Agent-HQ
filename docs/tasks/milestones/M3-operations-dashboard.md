@@ -183,7 +183,7 @@
   - verification: 단위 테스트(시작만, 늦은 결과 순서 무관, 더 이른 소스 시각의 실제 결과, `not_executed`만), 시뮬레이터 순서 무관 테스트가 Tool 호출까지 비교, 통합 테스트(Agent·세션 범위, `unfinished`, 늦은 결과, 400, 실시간 = Replay)
 
 ### HQ-304 — Dashboard 구조: Overview·라우팅·접근성
-- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #31) · Risk: 2 · Role: Worker → Reviewer
 - Objective: Overview(활성 Agent 수, 상태별 개수, 실패 Task, Connection 상태, Unknown·Stale 수)와 Agent 목록·상세로 가는 링크, 키보드로 쓸 수 있는 구조를 만든다.
 - Background: ui-ux §2·§4·§7·§8
 - Scope: Next.js 라우트(`/`, `/agents/[id]` 자리), 공용 데이터 훅(SSE 하나를 페이지 간 공유), Overview 요약(아이콘+텍스트), Focus 표시, 좁은 화면에서 한 열 레이아웃
@@ -199,7 +199,7 @@
 - Risks: 기존 v0 화면을 깨지 않도록 E2E를 함께 갱신한다
 - Execution Log:
   #### Run 2026-12-10-3
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - `WorkspaceProvider`(app/workspace.tsx): SSE 하나와 Read Model을 root layout에 둔다. 페이지를 옮겨도 스트림을 다시 열지 않는다
     - 공통 헤더(내비게이션, 스트림 상태, 오류), 본문 건너뛰기 링크, `:focus-visible` 표시
@@ -211,7 +211,7 @@
   - verification: 단위 테스트(`lib/overview`), `pnpm test:e2e` 7/7(새 4개: Overview = API, 오래됨 ≠ 활성, 키보드·Focus·Agent 페이지·스트림 1개 유지, 360px 가로 스크롤 없음), `pnpm verify`(345)
 
 ### HQ-305 — Agent 상세 화면
-- Status: Backlog · Risk: 2 · Role: Worker → Reviewer
+- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
 - Objective: Agent 하나의 역할·Runtime·상태(사유 포함)·부모/자식·현재와 지난 Task·Tool 활동·Event Timeline·Capability·Connection 상태를 한 화면에서 본다.
 - Background: ui-ux §4 Agent Detail
 - Scope: `/agents/[id]` 화면(HQ-302 상세·필터, HQ-303 Tool 호출)
@@ -220,10 +220,20 @@
 - Dependencies: HQ-302, HQ-303, HQ-304
 - Files Expected to Change: `apps/web/app/agents/**`, `apps/web/app/components/**`(새 컴포넌트), `e2e/**`
 - Acceptance Criteria:
-  - [ ] 위임 시나리오에서 main의 자식 2명과 각 Tool 호출 상태가 보인다(G5)
-  - [ ] `unknown`·Stale·끊김 사유가 문장으로 보인다
+  - [x] 위임 시나리오에서 main의 자식 2명과 각 Tool 호출 상태가 보인다(G5)
+  - [x] `unknown`·Stale·끊김 사유가 문장으로 보인다
 - Verification: 위험도 2 기준 + G5
 - Risks: 없음
+- Execution Log:
+  #### Run 2026-12-10-4
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - `/agents/[id]`: 현재 상태와 사유 문장(unknown·Stale·스스로 연결 해제·Connection 상태), 역할·Runtime·실행 위치, 부모/자식 링크, 현재·지난 Task, Tool 활동 표, Connection·Capability, 이 Agent의 최근 Event 50건
+    - `useAgentDetail`: Agent 상세·Tool 호출·Event 페이지(`before=head`)를 읽는다. 공용 스트림에 새 Event가 오면 500ms throttle로 다시 읽는다(구독은 늘리지 않음). 다른 Agent로 이동하면 이전 내용을 지운다
+    - 상태 문장(`staleReason`, `connectionReason`)과 Tool 상태 표시(`toolLook`)를 `lib/status`에 추가. 소요 시간은 런타임 보고값만 쓰고, 없으면 "보고 없음"
+    - 늦게 온 실제 결과는 "한때 실행 안 됨으로 기록됨"을 함께 보인다(N6)
+  - 관찰: 첫 E2E 실행에서 한 테스트가 13분 걸려 실패했다(API 시작 지연으로 추정, 앞 테스트 실패 직후). 수정 후 단독·전체 재실행은 정상(10.8s)
+  - verification: 단위 테스트(사유 문장, Tool 상태 표시, Tool 표 XSS), `pnpm exec playwright test` 9/9(새 2개), `pnpm verify`(348)
 
 ### HQ-306 — Trace View
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer

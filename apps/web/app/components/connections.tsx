@@ -11,7 +11,7 @@ import {
 import { StatusBadge } from './status-badge';
 
 /** What the connection's source declared it can observe and control (HQ-210). */
-function Capabilities({ connection }: { connection: ConnectionView }) {
+export function Capabilities({ connection }: { connection: ConnectionView }) {
   const caps = connection.capabilities;
   if (caps === null) {
     return (

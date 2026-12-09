@@ -120,3 +120,44 @@ export function controlLook(value: Controls[keyof Controls]): StatusLook {
   }
   return UNSUPPORTED_LOOK;
 }
+
+const TOOL: Record<string, StatusLook> = {
+  running: { icon: '▶', label: '실행 중', tone: 'busy' },
+  completed: { icon: '✔', label: '완료', tone: 'ok' },
+  failed: { icon: '✖', label: '실패', tone: 'bad' },
+  not_executed: { icon: '⊘', label: '실행 안 됨', tone: 'off' },
+  unfinished: { icon: '?', label: '끝나지 않음 (세션 종료)', tone: 'unknown' },
+};
+
+export const toolLook = (status: string) => TOOL[status] ?? fallback(status);
+
+/** Why an agent is shown as stale, in words (HQ-305); null when it is not stale. */
+export function staleReason(lastReceivedAt: string, staleThresholdMs: number, now: number) {
+  if (!isStale(lastReceivedAt, staleThresholdMs, now)) return null;
+  const span = (ms: number) =>
+    ms < 60_000 ? `${Math.max(1, Math.floor(ms / 1000))}초` : `${Math.floor(ms / 60_000)}분`;
+  return (
+    `마지막 수신 후 ${span(now - Date.parse(lastReceivedAt))} 넘게 소식이 없습니다 ` +
+    `(기준 ${span(staleThresholdMs)}). 상태는 마지막으로 보고된 값입니다.`
+  );
+}
+
+/** What the connection's state means for its agents, in words (HQ-305). */
+export function connectionReason(connection: {
+  status: string;
+  revokedAt: string | null;
+}): string | null {
+  if (connection.revokedAt !== null) return '이 Connection의 토큰이 폐기되어 더 받을 수 없습니다.';
+  switch (connection.status) {
+    case 'pending':
+      return 'Connection이 등록됐지만 heartbeat를 아직 받지 못했습니다.';
+    case 'degraded':
+      return 'Connection의 heartbeat가 늦어지고 있습니다. 상태가 늦게 반영될 수 있습니다.';
+    case 'disconnected':
+      return 'Connection이 끊겼습니다. 끊긴 뒤의 상태는 관찰할 수 없습니다.';
+    case 'error':
+      return 'Connection에 오류가 있습니다.';
+    default:
+      return null;
+  }
+}
