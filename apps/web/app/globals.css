@@ -33,10 +33,91 @@ body {
     14px/1.5 system-ui,
     sans-serif;
 }
-main {
+main,
+header.site {
   max-width: 1100px;
   margin: 0 auto;
   padding: 16px;
+  box-sizing: border-box;
+}
+header.site {
+  padding-bottom: 0;
+}
+main:focus {
+  outline: none;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.brand {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.brand a {
+  color: inherit;
+  text-decoration: none;
+}
+nav a[aria-current='page'] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+a {
+  color: var(--busy);
+}
+/* Keyboard focus is always visible (ui-ux §8). */
+:focus-visible {
+  outline: 3px solid var(--busy);
+  outline-offset: 2px;
+}
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -40px;
+  padding: 4px 8px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.skip:focus {
+  top: 8px;
+}
+h3 {
+  font-size: 13px;
+  margin: 12px 0 4px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.metric {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.metric dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.metric dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.metric .value {
+  font-size: 20px;
+  font-weight: 600;
+}
+.counts {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0;
+  margin: 0;
 }
 h1 {
   margin: 0 0 4px;
@@ -151,5 +232,33 @@ td {
 @media (max-width: 700px) {
   .timeline li {
     grid-template-columns: 1fr;
+  }
+  /* One column on narrow screens (ui-ux §7): table rows become labelled blocks. */
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+  }
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  tr {
+    border-bottom: 1px solid var(--line);
+    padding: 4px 0;
+  }
+  td {
+    border: 0;
+    padding: 2px 0;
+    overflow-wrap: anywhere;
+  }
+  td[data-label]::before {
+    content: attr(data-label) ' · ';
+    color: var(--muted);
+    font-size: 12px;
   }
 }

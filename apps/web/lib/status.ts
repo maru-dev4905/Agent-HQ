@@ -43,6 +43,9 @@ const CONNECTION: Record<string, StatusLook> = {
   error: { icon: '✖', label: '오류', tone: 'bad' },
 };
 
+/** Agent statuses in display order (domain-model N1). */
+export const AGENT_STATUSES = Object.keys(AGENT);
+
 /** An unexpected value is shown as-is (as text), never hidden or guessed. */
 const fallback = (status: string): StatusLook => ({ icon: '?', label: status, tone: 'unknown' });
 

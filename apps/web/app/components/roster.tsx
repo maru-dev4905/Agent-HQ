@@ -1,4 +1,5 @@
 import type { AgentView, TaskView } from '@agent-hq/contracts';
+import Link from 'next/link';
 import { agentLook, isStale, STALE_LOOK, taskLook, unknownReason } from '../../lib/status';
 import { StatusBadge } from './status-badge';
 
@@ -35,17 +36,21 @@ export function AgentRoster(props: {
           );
           return (
             <tr key={agent.agentInstanceId}>
-              <td>
-                <div className="name">{agent.agentName ?? agent.agentInstanceId}</div>
+              <td data-label="Agent">
+                <div className="name">
+                  <Link href={`/agents/${encodeURIComponent(agent.agentInstanceId)}`}>
+                    {agent.agentName ?? agent.agentInstanceId}
+                  </Link>
+                </div>
                 {agent.roleHint !== null && <div className="sub">{agent.roleHint}</div>}
               </td>
-              <td>
+              <td data-label="상태">
                 <StatusBadge look={agentLook(agent.observedStatus)} />
                 {stale && <StatusBadge look={STALE_LOOK} />}
                 {reason !== null && <div className="sub">{reason}</div>}
                 {agent.rawStatus !== null && <div className="sub">원본: {agent.rawStatus}</div>}
               </td>
-              <td>
+              <td data-label="현재 Task">
                 {task === undefined ? (
                   <span className="sub">—</span>
                 ) : (
@@ -54,7 +59,7 @@ export function AgentRoster(props: {
                   </>
                 )}
               </td>
-              <td>
+              <td data-label="마지막 수신">
                 <time dateTime={agent.lastReceivedAt}>{time(agent.lastReceivedAt)}</time>
                 <div className="sub">{agent.lastEventType}</div>
               </td>

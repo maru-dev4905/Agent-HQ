@@ -104,3 +104,103 @@ test('disconnect: lost events become a gap and the silent agent becomes unknown'
   await expect(gap).toHaveClass(/gap/);
   await expect(gap).toContainText('⚠');
 });
+
+const API_PATH = '/hq-api/workspaces/local';
+
+test('overview: every number equals the Query API answer at the same moment (HQ-304)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  await openDashboard(page);
+  const sent = await simulate(['--scenario', 'failure-gap', '--seed', '2'], connection);
+  await expect(timelineItems(page)).toHaveCount(sent);
+
+  // The page shows what the read models said; once quiet, both must agree exactly.
+  const get = async (path: string) =>
+    (await (await page.request.get(`${API_PATH}${path}`)).json()) as Record<string, unknown>;
+  const { agents, staleThresholdMs } = (await get('/agents')) as {
+    agents: { observedStatus: string; lastReceivedAt: string }[];
+    staleThresholdMs: number;
+  };
+  const { tasks } = (await get('/tasks')) as { tasks: { status: string }[] };
+  const { connections } = (await get('/connections')) as { connections: unknown[] };
+  const metric = (id: string) => page.locator(`[data-metric="${id}"] .value`);
+  const active = agents.filter((a) =>
+    ['connected', 'working', 'waiting', 'idle'].includes(a.observedStatus),
+  ).length;
+  await expect(metric('active')).toHaveText(String(active));
+  await expect(metric('unknown')).toHaveText(
+    String(agents.filter((a) => a.observedStatus === 'unknown').length),
+  );
+  await expect(metric('failed-tasks')).toHaveText(
+    String(tasks.filter((t) => t.status === 'failed').length),
+  );
+  await expect(metric('connections')).toHaveText(String(connections.length));
+  const now = Date.now();
+  await expect(metric('stale')).toHaveText(
+    String(agents.filter((a) => now - Date.parse(a.lastReceivedAt) > staleThresholdMs).length),
+  );
+  for (const status of new Set(agents.map((a) => a.observedStatus))) {
+    await expect(page.locator(`[data-status="${status}"] .value`)).toHaveText(
+      String(agents.filter((a) => a.observedStatus === status).length),
+    );
+  }
+  // The failure scenario fails a task: the number is not trivially zero.
+  expect(tasks.some((t) => t.status === 'failed')).toBe(true);
+});
+
+test('keyboard and navigation: visible focus, agent page, one shared stream (HQ-304)', async ({
+  page,
+}) => {
+  const streams: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/stream')) streams.push(request.url());
+  });
+  const api = await startApi();
+  const connection = await api.register();
+  await openDashboard(page);
+  await simulate(['--scenario', 'delegation', '--seed', '1'], connection);
+  await expect(agentRows(page)).toHaveCount(3);
+
+  // First Tab: the skip link, visible when focused.
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: '본문으로 건너뛰기' });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+
+  // Tab reaches the agent link; its focus ring is drawn.
+  const link = agentRow(page, 'worker').getByRole('link', { name: 'worker' });
+  for (let i = 0; i < 20 && !(await link.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(link).toBeFocused();
+  const outline = await link.evaluate((el) => getComputedStyle(el).outlineStyle);
+  expect(outline).not.toBe('none');
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/agents\/[^/]+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'worker' })).toBeVisible();
+  await expect(page.getByText('유휴')).toBeVisible();
+
+  await page.getByRole('link', { name: '← Operations로' }).click();
+  await expect(agentRows(page)).toHaveCount(3);
+  // Navigating kept the one stream the layout opened.
+  expect(streams).toHaveLength(1);
+});
+
+test('narrow screen: 360 px wide reads in one column without horizontal scrolling', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const api = await startApi();
+  const connection = await api.register();
+  await api.declareCapabilities(connection);
+  await openDashboard(page);
+  await simulate(['--scenario', 'delegation', '--seed', '1'], connection);
+  await expect(agentRows(page)).toHaveCount(3);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
