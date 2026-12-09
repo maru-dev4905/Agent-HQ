@@ -129,3 +129,16 @@
 - Related Tasks: HQ-206, HQ-207
 - Created / Updated: 2026-12-09
 
+### TD-012 — SIGKILL로 끝난 Claude Code 세션을 감지하지 못한다
+- Status / Priority: Open / Medium
+- Description: `SessionEnd` 없이 끝난 세션(SIGKILL, 전원 차단)은 Agent가 마지막 상태(`working` 등)로 남고 Stale(5분)로만 드러난다(HQ-211 세션 5). hook의 `ppid`는 Claude Code PID와 같다는 것을 확인했지만(RES-002 §9), PID 재사용을 Node 내장 기능만으로 구분할 수 없어 ADR-0007 §9 조건을 충족하지 못했다.
+- Impact: 죽은 세션이 몇 분 동안 "작업 중"으로 보인다.
+- Proposed Solution: 새 ADR로 ADR-0007 §9를 갱신해 결정한다. 후보는 다음과 같다.
+  - 생존 확인은 `process.kill(pid, 0)`(Node 내장)로 한다.
+  - PID 재사용은 SessionStart 때 기록한 프로세스 시작 시각과 비교해 구분한다. 시작 시각은 Linux에서는 `/proc/<pid>/stat`, macOS에서는 `ps -o lstart=`로 얻는다. `ps` 옵션은 POSIX 표준이 아니라 BSD·procps 확장이고, 두 OS에서 실제로 동작하는지는 확인하지 않았다(Unknown).
+  - 비용과 한계: 하위 프로세스를 실행하는 비용이 들고, Windows에서는 쓸 수 없으며, 시작 시각은 초 단위 해상도다.
+  - 다른 길은 Stale 임계값을 줄이는 것이다. 다만 LLM 응답을 기다리는 동안처럼 이벤트 없이 일하는 Agent를 Stale로 잘못 보이게 만든다(오탐과 맞바꿈).
+- Verification Method: 실제 세션 SIGKILL 뒤 N초 안에 `disconnected`(`process_exited`)가 표시되는지 확인한다.
+- Related Tasks: HQ-211, M3
+- Created / Updated: 2026-12-09
+

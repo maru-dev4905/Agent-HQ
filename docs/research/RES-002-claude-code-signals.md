@@ -122,6 +122,9 @@ scratch 프로젝트(저장소 밖)의 `.claude/settings.local.json`에만 `asyn
 
 > 진행 (2026-11-27): [ADR-0007](../decisions/ADR-0007-local-bridge.md)(Proposed) §Decision 7~10이 위 항목에 답을 제안한다 — 유실 Stop은 새 Start가 이전 열린 실행을 연결 대상에서 빼는 FIFO(병렬 hook 순서는 미확인), timeout 유실은 감지 못함(한계), 상한 초과 유실은 Bridge가 Source 쪽 `event.gap.detected`를 그 위치에 보냄, `not_executed` 유예 5 s로 시작, D2 길이·해시 필드 미추가, 끊김 해제 기준 현행 유지. 측정 값은 HQ-206에서 확정한다.
 
+## 7. 수집 파일 삭제 기록
+- 2026-11-25T10:23:33Z: scratch 디렉터리 `hq110/`(기록 파일 `log.jsonl` 55줄, scratch 프로젝트와 그 `.claude/settings.local.json`, 기록 스크립트, 실행 출력)를 `rm -rf`로 삭제하고 존재하지 않음을 확인했다. 기록 파일에는 원문 콘텐츠가 없었다(필드 이름·타입·길이, 식별자, 열거형 값만). 저장소에는 아무 실험 데이터도 커밋하지 않았다.
+
 ## 8. hook 명령 측정과 문서 재확인 (HQ-206, 2026-12-09)
 **측정** [실험]: `apps/bridge/dist/hook-bin.js`를 실제 프로세스로 실행했다(`spawnSync`, 입력 1건, 경로 0700).
 - 환경: Apple M3, Node 26.13.1, load average 약 4~5
@@ -157,5 +160,35 @@ scratch 프로젝트(저장소 밖)의 `.claude/settings.local.json`에만 `asyn
   - `ppid`가 실제로 Claude Code 프로세스인지
   - → 모두 HQ-211에서 확인한다
 
-## 7. 수집 파일 삭제 기록
-- 2026-11-25T10:23:33Z: scratch 디렉터리 `hq110/`(기록 파일 `log.jsonl` 55줄, scratch 프로젝트와 그 `.claude/settings.local.json`, 기록 스크립트, 실행 출력)를 `rm -rf`로 삭제하고 존재하지 않음을 확인했다. 기록 파일에는 원문 콘텐츠가 없었다(필드 이름·타입·길이, 식별자, 열거형 값만). 저장소에는 아무 실험 데이터도 커밋하지 않았다.
+## 9. 실제 세션 관찰 검증 (HQ-211, 2026-12-09) [실험]
+- **환경:** Claude Code 2.1.331(`claude -p`), Node 26.13.1, dev API(로컬 PostgreSQL), 빌드된 Bridge
+- **설치:** scratch 프로젝트(저장소 밖, 세션 scratchpad)의 `.claude/settings.local.json`에 `hooks install`로 13개 hook을 exec form으로 설치했다. Bridge 홈도 scratchpad 아래에 따로 두었다. 사용자 전역 hook(Orca·iTerm2)은 손대지 않았고 함께 실행됐다.
+- **세션:** 합성 프롬프트로 세션 5개를 실행했다.
+
+| # | 내용 | 결과 |
+|---|---|---|
+| 1 | Read, `ls`, 허용되지 않은 `touch` | 세션 Event 11건(순번 0~10, 구멍 없음, 키 중복 없음)과 순번 없는 Connection 상태 Event 1건. `touch`는 PreToolUse → PermissionRequest(`waiting`/`permission_request`) → Stop이라는 진행 신호를 받아 `not_executed`로 확정(규칙 2). Stop → `waiting`/`stop`, SessionEnd → `disconnected`(`other`) |
+| 2 | Read 2개, Agent 도구로 subagent 1개 | 14건. subagent가 `agent.started`(roleHint `general-purpose`, 부모 `main:<session>`) → 자기 Read → `agent.completed` 순으로 기록됨. Agent 도구 호출 안에 들어감. Read 2개는 병렬로 요청했지만 Claude가 차례로 실행해 병렬 hook 순서는 관찰하지 못함 |
+| 3 | Bridge를 끈 채 세션 → API를 끈 채 Bridge 시작 → API 재시작 | spool에 7개 파일(표식 문자열 없음)이 쌓였다(SessionStart·UserPromptSubmit·PreToolUse·PostToolUse·PostToolBatch·Stop·SessionEnd). PostToolBatch는 이미 끝난 호출이라 Event를 만들지 않아 6건이 된다. Bridge는 1·2·3 s 간격으로 재시도했고, API가 돌아오자 6건이 원래 `occurredAt`으로 전달됐다(중복 0) |
+| 4 | 도구 실행 중 SIGTERM | 4건: SessionEnd(`other`) → `disconnected`. 실행 중이던 Bash 호출은 열린 채 남음(ADR-0007 §5.4 의도대로) |
+| 5 | 도구 실행 중 SIGKILL | 3건: SessionEnd 없음 → Agent가 `working`으로 남고, 5분 뒤 Stale로만 드러남(ADR-0007 §9 한계) |
+
+- **`ppid`(ADR-0007 §9 조건 1):** exec form에서 hook의 `ppid`는 `claude` 프로세스 PID와 **같았다**(세션 3의 7개 항목 모두).
+  - 조건 2(PID 재사용을 Node 내장 기능만으로 구분)는 충족하지 못한다. Node에는 프로세스 시작 시각 API가 없다. 그래서 MVP는 Stale만 쓴다. SIGKILL 감지는 TD-012로 남긴다.
+- **Capability:**
+  - Bridge가 시작할 때 HQ가 꺼져 있으면 보고가 실패하고, 재시작 전까지 다시 시도하지 않는 문제를 발견했다. heartbeat가 다시 연결될 때 보고하도록 고쳤다(`apps/bridge/src/cli.ts`, 테스트 추가).
+  - 고친 뒤 실제 Bridge 재시작에서 snapshot이 조회됐다.
+- **Secret 비노출:** 표식 문자열(28자)을 프롬프트와 파일 내용에 넣었다.
+  - DB: `events`·`agent_current_state`·`task_current_state`·`event_outbox`·`connections` 모두 0건
+  - 로그·파일: API 로그 2개, Bridge 로그 3개, Bridge 홈(spool·outbox·credentials) 어디에도 없음
+  - 권한: Bridge 파일은 0600, 디렉터리는 0700
+- **설정 형식 확인:** matcher 없는 그룹과 `args` exec form으로 모든 hook이 실행됐다. 잘못된 필드가 파일 전체를 무효로 만드는지(설정 검증이 엄격한지)는 여전히 확인하지 못했다.
+- **실측한 hook(10종):** SessionStart, SessionEnd, UserPromptSubmit, Stop, PermissionRequest, PreToolUse, PostToolUse, PostToolBatch, SubagentStart, SubagentStop.
+- **관찰하지 못한 hook(3종):** `Notification`, `StopFailure`, `PostToolUseFailure`. 대화형 세션, API 오류, 실패하는 도구가 필요하다. 매핑은 단위·통합 테스트로만 확인했다.
+- **관찰하지 못한 것:** 의도적으로 만든 Gap(전송 유실)은 실제 세션에서 만들지 않았다. Gap 표시는 통합 테스트(HQ-204 `bridge-outbox.int.test.ts`, HQ-108)로 확인했다. Dashboard 화면은 실제 세션에서 열지 않았다. Capability 화면 표시는 HQ-210 E2E로 확인했다.
+- **범위 밖:** 사용자 전역 hook(Orca·iTerm2)도 이 세션 신호를 받았다. 그쪽으로 표식 문자열이 갔는지는 검사하지 않았다(합성 데이터).
+- **정리:**
+  - scratch 프로젝트의 hook을 `hooks uninstall`로 제거했다(설정은 `{}`로 돌아옴).
+  - Connection 토큰은 `admin revoke`로 폐기했고, API와 Bridge는 종료했다.
+  - **수집 파일은 지우지 않았다.** 세션 scratchpad 아래 `hq211/`에 남아 있다(spool·outbox에는 원문 콘텐츠가 없다. credentials에는 폐기된 토큰이 있다). 대량 삭제는 승인 대상이라 사용자 확인 후 지우고 §7에 기록한다.
+  - dev DB에는 세션 5개의 Event가 남아 있다(콘텐츠 없음).
