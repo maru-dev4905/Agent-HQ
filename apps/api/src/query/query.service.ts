@@ -77,11 +77,15 @@ export class QueryService {
   async eventPage(workspaceId: string, query: unknown): Promise<EventPage> {
     const parsed = eventsQuerySchema.safeParse(query);
     if (!parsed.success) throw invalidQuery(parsed.error.issues);
-    const { before, agentInstanceId, connectionId, externalSessionId } = parsed.data;
-    if ([before, agentInstanceId, connectionId, externalSessionId].some((v) => v !== undefined)) {
-      // Defined by the contract (HQ-301) but served from HQ-302: refuse rather than ignore,
-      // so a client never mistakes an unfiltered page for a filtered one.
-      throw invalidQuery([{ path: ['before'], message: 'Not supported yet (HQ-302)' }]);
+    // Defined by the contract (HQ-301) but served from HQ-302: refuse rather than ignore, so
+    // a client never mistakes an unfiltered page for a filtered one.
+    const unserved = (
+      ['before', 'agentInstanceId', 'connectionId', 'externalSessionId'] as const
+    ).filter((key) => parsed.data[key] !== undefined);
+    if (unserved.length > 0) {
+      throw invalidQuery(
+        unserved.map((key) => ({ path: [key], message: 'Not supported yet (HQ-302)' })),
+      );
     }
     await this.assertWorkspace(workspaceId);
     const after = toCursor(parsed.data.after);

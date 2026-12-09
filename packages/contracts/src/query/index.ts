@@ -59,6 +59,7 @@ const idParam = z
   .string()
   .min(1)
   .max(256)
+  .refine((value) => value.trim().length > 0, 'Must not be blank')
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
   .regex(/^[^\u0000-\u001F\u007F]+$/, 'Must not contain control characters');
 
@@ -68,8 +69,9 @@ const idParam = z
  * - `before` (exclusive, HQ-301) pages backward: the newest `limit` events older than the
  *   cursor, returned oldest first. `before=head` means "the most recent events". It cannot be
  *   combined with `after`.
- * - Filters (HQ-301): `agentInstanceId`, or a session — `externalSessionId` is the runtime's
- *   ID and only unique within a connection, so it requires `connectionId`.
+ * - Filters (HQ-301), combined with AND: `agentInstanceId`, `connectionId`, and
+ *   `externalSessionId` — the runtime's session ID, only unique within a connection, so it
+ *   requires `connectionId`.
  */
 export const eventsQuerySchema = z
   .strictObject({
@@ -190,12 +192,16 @@ export const eventPageSchema = z.object({
    */
   nextCursor: cursorSchema,
   /**
-   * Backward pages only (`before`): pass as `before` to read the next older page; equals the
-   * request's `before` when the page is empty.
+   * Backward pages only (`before`): the oldest `storeSequence` in the page — pass it as
+   * `before` to read the next older page. When the page is empty it repeats the request's
+   * `before` (`"0"` for `before=head` on an empty result). A page shorter than `limit` means
+   * the start of the (filtered) log was reached. On backward pages `nextCursor` is the newest
+   * event of the page, or `headCursor` when the page is empty.
    */
   prevCursor: cursorSchema.optional(),
   /**
-   * Backward pages only: the newest stored event when the page was read. Open the stream with
+   * Backward pages only: the newest stored event of the whole workspace (not the filtered
+   * view) when the page was read, `"0"` for an empty log. Open the stream with
    * `after=<headCursor>` (or `Last-Event-ID`) to continue without gaps or duplicates.
    */
   headCursor: cursorSchema.optional(),
@@ -206,7 +212,7 @@ export const agentDetailSchema = z.object({
   agent: agentViewSchema,
   /** The agent whose runtime ID is this agent's `parentExternalAgentId`, if HQ knows it. */
   parent: agentViewSchema.nullable(),
-  /** Agents that name this agent as their parent. */
+  /** Direct children only: agents that name this agent as their parent. */
   children: z.array(agentViewSchema),
   staleThresholdMs: z.number().int().positive(),
 });
@@ -219,7 +225,11 @@ export const sessionsQuerySchema = z.strictObject({
 });
 export type SessionsQuery = z.infer<typeof sessionsQuerySchema>;
 
-/** One runtime session as seen in the event log (HQ-301). Derived; nothing is stored for it. */
+/**
+ * One runtime session as seen in the event log (HQ-301). Derived; nothing is stored for it.
+ * Order within a session follows the projector's total order (event-schema N8), not storage
+ * order, so late or HQ-recorded events never count as "latest".
+ */
 export const sessionSummarySchema = z.object({
   connectionId: z.string(),
   externalSessionId: z.string(),
@@ -227,15 +237,28 @@ export const sessionSummarySchema = z.object({
   firstEventAt: isoSchema,
   lastEventAt: isoSchema,
   lastReceivedAt: isoSchema,
+  /** Events the source sent for this session (HQ's own gap records are not counted). */
   eventCount: z.number().int().nonnegative(),
-  /** HQ-recorded gaps (`event.gap.detected`) in this session. */
+  /**
+   * Distinct missing ranges: HQ records one gap event per affected agent for the same range,
+   * so ranges (`fromSequence`..`toSequence`) are counted, not events. Source-sent gaps
+   * (e.g. `bridge_quarantined`, `hook_dropped`) are counted once each.
+   */
   gapCount: z.number().int().nonnegative(),
-  /** The agent that connected first in the session (the main agent), if any. */
+  /**
+   * The first agent to send `agent.connected` in the session (the main agent). Null when that
+   * signal never arrived (then `ended` is false and tool calls are never `unfinished`).
+   */
   mainAgentInstanceId: z.string().nullable(),
-  /** The main agent's latest event is `agent.disconnected` (the session ended). */
+  /** The main agent's read model says its latest event is `agent.disconnected`. */
   ended: z.boolean(),
 });
-export const sessionListSchema = z.object({ sessions: z.array(sessionSummarySchema) });
+export const sessionListSchema = z.object({
+  /** Most recent activity (`lastReceivedAt`) first. */
+  sessions: z.array(sessionSummarySchema),
+  /** More sessions exist than `limit` returned. */
+  truncated: z.boolean(),
+});
 export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 export type SessionList = z.infer<typeof sessionListSchema>;
 
@@ -252,19 +275,25 @@ export const toolCallsQuerySchema = z
   })
   .refine(
     (q) =>
-      (q.agentInstanceId !== undefined) !==
-      (q.connectionId !== undefined && q.externalSessionId !== undefined),
+      q.agentInstanceId !== undefined
+        ? q.connectionId === undefined && q.externalSessionId === undefined
+        : q.connectionId !== undefined && q.externalSessionId !== undefined,
     {
-      message: 'Give either agentInstanceId, or connectionId with externalSessionId',
+      message: 'Give either agentInstanceId alone, or connectionId with externalSessionId',
       path: ['agentInstanceId'],
     },
   );
 export type ToolCallsQuery = z.infer<typeof toolCallsQuerySchema>;
 
 /**
- * Status shown for a tool call. `unfinished` is derived when read: started, never finished,
- * and the session's main agent has disconnected (domain-model N5 style; nothing is guessed
- * into the log).
+ * Status shown for a tool call, derived from `tool.call.*` events in the projector's total
+ * order:
+ * - `running`: `tool.call.started` and nothing after it;
+ * - `completed` / `failed`: the latest real result (`tool.call.completed` / `tool.call.failed`
+ *   whose `errorCode` is not `not_executed`);
+ * - `not_executed`: the adapter's convention `tool.call.failed` with
+ *   `errorCode: "not_executed"` (RES-002 §5.4) and no later real result;
+ * - `unfinished` (derived when read): `running` while its session has `ended`.
  */
 export const TOOL_CALL_STATUSES = [
   'running',
@@ -283,17 +312,27 @@ export const toolCallViewSchema = z.object({
   toolName: z.string(),
   serverName: z.string().nullable(),
   status: z.enum(TOOL_CALL_STATUSES),
+  /** `errorCode` of the event that set the status (e.g. `interrupted`, `not_executed`). */
   errorCode: z.string().nullable(),
   /** Source time of `tool.call.started`, if it arrived. */
   startedAt: isoSchema.nullable(),
-  /** Source time of the completion or failure, if it arrived. */
+  /** Source time of the event that set a final status (including `not_executed`). */
   endedAt: isoSchema.nullable(),
+  /** As reported by the runtime (payload `durationMs`); never computed from timestamps. */
   durationMs: z.number().int().nonnegative().nullable(),
-  /** When HQ recorded it as not executed; kept even if a late real result followed. */
+  /**
+   * Source time of the `not_executed` record (the adapter decided it, RES-002 §5.4); kept even
+   * when a late real result follows.
+   */
   notExecutedAt: isoSchema.nullable(),
   lastStoreSequence: cursorSchema,
 });
-export const toolCallListSchema = z.object({ toolCalls: z.array(toolCallViewSchema) });
+export const toolCallListSchema = z.object({
+  /** Newest change (`lastStoreSequence`) first. */
+  toolCalls: z.array(toolCallViewSchema),
+  /** More tool calls exist than `limit` returned. */
+  truncated: z.boolean(),
+});
 export type ToolCallView = z.infer<typeof toolCallViewSchema>;
 export type ToolCallList = z.infer<typeof toolCallListSchema>;
 export type AgentList = z.infer<typeof agentListSchema>;

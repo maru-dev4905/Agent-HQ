@@ -105,6 +105,15 @@
   - agent_id: claude-code:main (Architect) · status: In Review
   - result: contracts에 `eventsQuerySchema` 확장(`before`·필터, refine 2개), `eventPageSchema.prevCursor·headCursor`, `agentDetailSchema`, `sessionsQuerySchema`·`sessionSummarySchema`·`sessionListSchema`, `toolCallsQuerySchema`·`toolCallViewSchema`·`TOOL_CALL_STATUSES`, `QUERY_PATHS`·`QUERY_LIMITS` 확장. architecture N7b
   - verification: 계약 테스트 11개 추가(`packages/contracts/src/query/m3.test.ts`), 400 거부 통합 테스트, `pnpm verify`(단위 336)
+  - 로컬 리뷰: 수정 요청 (High 2, Medium 4, Low 4) → 반영:
+    - `gapCount`는 구간 수로, `eventCount`는 HQ 기록을 빼고 센다
+    - 거꾸로 읽는 페이지의 cursor 규칙(빈 페이지, `head`, 끝 판단, `nextCursor`, 필터와 무관한 `headCursor`)
+    - 세션의 `mainAgent`·`ended`는 Projector 전순서와 Read Model 기준(메인 Agent가 없을 때의 한계 포함)
+    - Tool 호출 상태를 Event에서 계산하는 규칙(`not_executed` 규약, `endedAt`, 보고된 `durationMs`)
+    - Event 필터는 AND로 결합하고, Tool 호출 범위를 섞으면 거부
+    - 목록 정렬과 `truncated`
+    - 400의 `path`를 실제 파라미터 이름으로, 공백뿐인 ID 거부
+    - Files(실제): `apps/api/src/query/query.service.ts`, `apps/api/test/query-stream.int.test.ts`
 
 ### HQ-302 — Query 구현: Agent 상세·Event 필터·최근 N건·세션 목록
 - Status: Backlog · Risk: 3 (API·DB) · Role: Worker → Reviewer

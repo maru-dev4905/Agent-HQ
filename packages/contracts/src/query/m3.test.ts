@@ -32,6 +32,7 @@ describe('events query (HQ-301)', () => {
     ['a cursor word other than head', { before: 'tail' }],
     ['a control character in an ID', { agentInstanceId: 'a\u0000' }],
     ['an unknown parameter', { since: '1' }],
+    ['a blank ID', { agentInstanceId: '   ' }],
   ])('refuses %s', (_label, query) => {
     expect(eventsQuerySchema.safeParse(query).success).toBe(false);
   });
