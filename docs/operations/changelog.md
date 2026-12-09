@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-304 Overview·라우팅·접근성 (PR)
+- [Added] Overview 요약, 공용 SSE Provider, `/agents/[id]` 자리, 키보드 Focus·건너뛰기 링크, 좁은 화면 한 열
+
 ## 2026-12-10 — HQ-303 Tool 호출 Read Model (PR)
 - [Added] Read Model `tool_call_state`(migration), `GET …/tool-calls`(`unfinished`는 조회 시 계산), domain-model N6
 

@@ -152,7 +152,7 @@
   - verification: 통합 테스트(거꾸로 읽는 페이지·`headCursor` 이음·빈 페이지, Agent·세션 필터, Agent 상세 부모·자식·404, 세션 목록·`truncated`, `gapCount`=구간 1개), `pnpm verify`(337), `pnpm test:integration`(87)
 
 ### HQ-303 — Tool 호출 Read Model
-- Status: In Review (2026-12-10) · Risk: 3 (Projection·migration) · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #30) · Risk: 3 (Projection·migration) · Role: Worker → Reviewer
 - Objective: Tool 호출마다 상태·시각·소요 시간을 조회할 수 있다.
 - Background: HQ-301 `ToolCallView`, RES-002 §5.4(늦은 Post와 `not_executed`가 둘 다 남음)
 - Scope:
@@ -173,7 +173,7 @@
 - Risks: subagent의 끝나지 않은 호출은 세션의 메인 Agent 종료로 판단한다. SIGKILL은 판단하지 못한다(TD-012)
 - Execution Log:
   #### Run 2026-12-10-2
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - migration `20261210010000_tool_call_state`(PK: connection + 호출 ID, Connection·Agent 복합 FK, Agent·세션 인덱스), dev DB 적용
     - `projectToolCall`: 근거의 강도(실제 결과 > `not_executed` > `running`) + isNewer. 늦은 실제 결과는 소스 시각과 관계없이 이긴다. `notExecutedAt` 유지(domain-model N6)
@@ -183,7 +183,7 @@
   - verification: 단위 테스트(시작만, 늦은 결과 순서 무관, 더 이른 소스 시각의 실제 결과, `not_executed`만), 시뮬레이터 순서 무관 테스트가 Tool 호출까지 비교, 통합 테스트(Agent·세션 범위, `unfinished`, 늦은 결과, 400, 실시간 = Replay)
 
 ### HQ-304 — Dashboard 구조: Overview·라우팅·접근성
-- Status: Backlog · Risk: 2 · Role: Worker → Reviewer
+- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
 - Objective: Overview(활성 Agent 수, 상태별 개수, 실패 Task, Connection 상태, Unknown·Stale 수)와 Agent 목록·상세로 가는 링크, 키보드로 쓸 수 있는 구조를 만든다.
 - Background: ui-ux §2·§4·§7·§8
 - Scope: Next.js 라우트(`/`, `/agents/[id]` 자리), 공용 데이터 훅(SSE 하나를 페이지 간 공유), Overview 요약(아이콘+텍스트), Focus 표시, 좁은 화면에서 한 열 레이아웃
@@ -192,11 +192,23 @@
 - Dependencies: HQ-301
 - Files Expected to Change: `apps/web/app/{page.tsx,dashboard.tsx,layout.tsx,globals.css,components/**}`, `apps/web/lib/**`, `e2e/dashboard.spec.ts`
 - Acceptance Criteria:
-  - [ ] Overview 숫자가 같은 시점의 Query API 응답과 일치한다(G5)
-  - [ ] Tab으로 주요 요소에 접근할 수 있고 Focus가 보인다. 상태는 색 없이도(아이콘+텍스트) 읽힌다
-  - [ ] 360px 폭에서 가로 스크롤 없이 읽힌다. 애니메이션을 추가하지 않는다(Reduced Motion)
+  - [x] Overview 숫자가 같은 시점의 Query API 응답과 일치한다(G5)
+  - [x] Tab으로 주요 요소에 접근할 수 있고 Focus가 보인다. 상태는 색 없이도(아이콘+텍스트) 읽힌다
+  - [x] 360px 폭에서 가로 스크롤 없이 읽힌다. 애니메이션을 추가하지 않는다(Reduced Motion)
 - Verification: 위험도 2 기준 + G5
 - Risks: 기존 v0 화면을 깨지 않도록 E2E를 함께 갱신한다
+- Execution Log:
+  #### Run 2026-12-10-3
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - `WorkspaceProvider`(app/workspace.tsx): SSE 하나와 Read Model을 root layout에 둔다. 페이지를 옮겨도 스트림을 다시 열지 않는다
+    - 공통 헤더(내비게이션, 스트림 상태, 오류), 본문 건너뛰기 링크, `:focus-visible` 표시
+    - Overview(`lib/overview.ts`): 활성 Agent(연결됨·작업 중·대기·유휴, 화면에 정의를 적음), 알 수 없음, 오래됨, 실패 Task, Connection 수, Agent 상태별·Connection 상태별 개수. 모든 상태는 아이콘+글자
+    - `/agents/[agentInstanceId]` 자리: 공용 Read Model에서 현재 상태만 보여 준다(나머지는 HQ-305). Roster의 Agent 이름이 링크
+    - 700px 이하에서 표가 라벨 붙은 블록 한 열로 바뀐다. 애니메이션 추가 없음
+  - 결정: "활성"은 보고된 상태 집합으로만 센다(추론 없음). Usage는 대응표대로 제외
+  - 독립 리뷰(승인) 반영: "활성"에서 오래됨 제외(이벤트 없음으로 활성이라 말하지 않음), Overview E2E가 gap 감지를 테스트 밖으로 미루고 Stale 수를 실제로 검증, 좁은 화면 CSS를 `table.stack`으로 한정하고 role 명시, 클라이언트 이동 뒤 본문으로 Focus 이동, 잘못된 경로 값 디코드 방어, "실패 Task (누적)" 표기
+  - verification: 단위 테스트(`lib/overview`), `pnpm test:e2e` 7/7(새 4개: Overview = API, 오래됨 ≠ 활성, 키보드·Focus·Agent 페이지·스트림 1개 유지, 360px 가로 스크롤 없음), `pnpm verify`(345)
 
 ### HQ-305 — Agent 상세 화면
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer
