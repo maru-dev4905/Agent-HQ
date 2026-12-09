@@ -54,9 +54,26 @@ M1 Done (2026-11-27, 종료 조건 점검은 M1 파일 머리말). HQ-114는 보
 | HQ-208 | Capability 계약 | Done | 3 | HQ-202 Capability 선언 | B |
 | HQ-209 | Capability 저장·조회 | Done | 3 | HQ-208, migration 승인 | C |
 | HQ-210 | Capability 화면 표시 | Done | 2 | HQ-209 | D |
-| HQ-211 | 실제 Claude Code 세션 관찰 검증 | In Review | 3 | HQ-203~HQ-210, 실제 세션 관찰 사용자 동의, scratch hook 설정 승인 | F |
+| HQ-211 | 실제 Claude Code 세션 관찰 검증 | Done | 3 | HQ-203~HQ-210, 실제 세션 관찰 사용자 동의, scratch hook 설정 승인 | F |
 
 승인 공통(Docker, 새 의존성, migration 적용, CI 변경)은 CLAUDE.md §6을 따른다. 위 표에는 Task 고유 승인만 적는다.
 
-## M3 이후 (개요)
-[roadmap](../foundation/roadmap.md)과 명세서 roadmap §6~§9를 본다. M2가 끝나면 M3(Operations Dashboard) Task를 상세화한다.
+M2 Done (2026-12-09, HQ-211 PR #26). 종료 조건 점검은 M2 파일 머리말에 있다.
+
+## M3 — Operations Dashboard / Phase 3 ([상세](milestones/M3-operations-dashboard.md))
+
+| ID | 제목 | 상태 | 위험도 | 의존성 |
+|---|---|---|---|---|
+| HQ-300 | M3 Task 분해 | In Review | 1 | M2 종료 |
+| HQ-301 | Query API 확장: Agent 상세·Event 필터·최근 N건 | Backlog | 3 | HQ-300 |
+| HQ-302 | Tool 호출 Read Model | Backlog | 3 | HQ-300 |
+| HQ-303 | Dashboard 구조: Overview와 라우팅 | Backlog | 2 | HQ-301 |
+| HQ-304 | Agent 상세 화면 | Backlog | 2 | HQ-301, HQ-302, HQ-303 |
+| HQ-305 | Trace View | Backlog | 2 | HQ-302, HQ-303 |
+| HQ-306 | 원본 Event 보기 (Developer Mode) | Backlog | 2 | HQ-303 |
+| HQ-307 | 긴 목록과 최근 N건 로드 (TD-010) | Backlog | 2 | HQ-301 |
+| HQ-308 | Dashboard = API 일치 검증과 M3 종료 점검 | Backlog | 2 | HQ-304~HQ-307 |
+| HQ-309 | RES-004 3D 기술 조사와 OQ-6 ADR (Proposed) | Backlog | 1 | HQ-300 |
+
+## M4 이후 (개요)
+[roadmap](../foundation/roadmap.md)과 명세서 roadmap §7~§9를 본다. M4(3D Office)는 HQ-309의 ADR이 승인된 뒤 Task를 나눈다.
