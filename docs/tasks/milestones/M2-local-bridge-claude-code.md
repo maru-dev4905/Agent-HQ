@@ -240,7 +240,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Verification: 위험도 3 기준 + G4
 
 ### HQ-206 — Claude Code hook 수집 명령
-- Status: In Review (2026-12-09) · Risk: 3 (관찰 대상 Agent 실행 경로) · Role: Worker → Reviewer(보안)
+- Status: Done (2026-12-09, PR #21) · Risk: 3 (관찰 대상 Agent 실행 경로) · Role: Worker → Reviewer(보안)
 - Objective: Claude Code가 실행하는 hook 명령이 입력을 Bridge 로컬 구간에 넘기고 즉시 끝나며, 실패해도 Claude Code를 막지 않는다.
 - Background: RES-002 §5.1·§5.4, security §4.3, ADR-0007 1~3
 - Scope: hook 진입점(stdin JSON → ADR-0007 3에 따라 매핑 또는 원본 전달), 로컬 구간 인증, 짧은 timeout, Bridge 부재 시 동작, 지연 측정(RES-002 §6.1 동기 hook timeout 값)
@@ -261,7 +261,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - `writeFully`를 `fsutil.ts`로 분리했고, `appendDroppedRecord`를 export했다.
 - Execution Log:
   #### Run 2026-12-09-1
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result: `hook.ts`(`runHook`: 홈 검사만 하고 생성하지 않음. stdin 16 MiB 상한, 넘으면 앞부분에서 세션을 찾아 유실 기록. JSON 아님·hook 아님은 무시. 어떤 경우에도 throw하지 않음), `hook-bin.ts`(stdout·stderr 없음, 종료 코드 항상 0)
   - 측정: RES-002 §8 — p50 27.7 ms, p99 44.9 ms(spool 가득 참이면 p99 111 ms). timeout 2 s / `SessionEnd` 1 s 유지
   - AC 근거:
@@ -283,7 +283,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - verification(수정 후): Bridge 단위 63개
 
 ### HQ-207 — hook 설치·제거 명령
-- Status: Backlog · Risk: 3 (harness 설정 파일을 쓰는 도구) · Role: Worker → Reviewer
+- Status: In Review (2026-12-09) · Risk: 3 (harness 설정 파일을 쓰는 도구) · Role: Worker → Reviewer
 - Objective: 사용자가 명시적으로 고른 위치에만 Agent HQ hook을 추가·제거하고, 기존 hook(Orca, iTerm2 등)과 공존한다.
 - Background: RSK-009, adapter-spec N2, RES-002 §5.1
 - Scope: 설치 명령(대상 설정 파일 지정 필수, 변경 미리 보기 → 확인 후 쓰기, 백업), 제거 명령(Agent HQ가 넣은 항목만), 사용자 전역 설정은 자동 수정하지 않고 붙여 넣을 내용만 출력
@@ -292,10 +292,26 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Dependencies: HQ-206, hook 설치 위치 결정(ADR-0007)
 - Files Expected to Change: `apps/bridge/**`(CLI), `README.md`(설치 안내)
 - Acceptance Criteria:
-  - [ ] 기존 hook이 있는 설정 파일에 설치·제거해도 다른 항목이 그대로다(픽스처 테스트)
-  - [ ] 미리 보기 없이 파일을 쓰지 않는다. 설치를 두 번 해도 항목이 중복되지 않는다
-  - [ ] 사용자 전역 설정 경로를 대상으로 주면 쓰지 않고 안내만 출력한다
+  - [x] 기존 hook이 있는 설정 파일에 설치·제거해도 다른 항목이 그대로다(픽스처 테스트)
+  - [x] 미리 보기 없이 파일을 쓰지 않는다. 설치를 두 번 해도 항목이 중복되지 않는다
+  - [x] 사용자 전역 설정 경로를 대상으로 주면 쓰지 않고 안내만 출력한다
 - Verification: 위험도 3 기준
+- 결정: 설치 형식은 exec form(`command` = node 절대 경로, `args` = [hook 스크립트, `--home`, 홈 절대 경로]), matcher 없이 이벤트마다 그룹 하나, timeout 2 s(`SessionEnd` 1 s). 우리 hook은 첫 인자가 `hook-bin.js`이고 `--home`이 있는 command hook으로 식별한다. "다른 항목이 그대로"는 바이트 단위가 아니라 JSON 의미 단위로 보장한다(2칸 들여쓰기로 다시 쓴다).
+- 공식 문서로 확인함(리뷰어가 대조): `args`가 있으면 셸 없이 직접 실행하는 exec form이고, `timeout`은 초 단위이며, matcher를 생략하면 모든 발생에 실행된다. 실제 세션에서의 동작과 설정 검증이 엄격한지(잘못된 필드가 파일 전체를 무효로 만드는지)는 Unknown이며 HQ-211에서 확인한다.
+- Execution Log:
+  #### Run 2026-12-09-2
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result: `hooks.ts`(addHooks·removeHooks·isOurs·isUserGlobal·readSettings·writeSettings(백업 후 원자적 쓰기, 권한 유지, symlink 거부)·snippet), CLI `hooks install|uninstall --settings <file> [--yes]`·`hooks print`, `status`에 hook 스크립트 확인(TD-011), README 안내
+  - verification: Bridge 단위 73개(기존 hook·설정 보존, 두 번 설치해도 같음, 제거하면 원본과 같음, 확인 거절 시 무변경, 전역 설정 거부, pair 전·빌드 없음·잘못된 JSON·symlink 거부)
+  - 로컬 리뷰(보안 포함): Request Changes (High 1, Medium 2, Low 5, Nit 3) → 반영:
+    - High: 대소문자(`~/.CLAUDE`)·HOME 상위 symlink로 전역 설정 가드 우회 → 양쪽을 `realpathSync.native`로 해석하고 macOS는 대소문자 무시 비교
+    - 확인 프롬프트를 질문별로 분리(`readStdin(prompt)`)
+    - 전역 설정에 이미 Agent HQ hook이 있으면 경고(읽기만, 중복 기록 방지)
+    - 백업은 `COPYFILE_EXCL`, 다시 쓴 파일은 `fchmod`로 원래 권한 그대로
+    - `settings.json` 대상이면 커밋 위험 경고, node 경로 고정 안내, 새 파일·들여쓰기 안내
+    - `isOurs`를 인자 3개·`--home` 위치까지 확인하도록 좁힘
+    - 테스트 3개 추가 → Bridge 단위 76개
+  - 남김(기록): `CLAUDE_CONFIG_DIR`로 사용자 설정 위치를 바꾼 경우의 보호(동작 Unknown), node 경로가 사라지면 hook이 실행되지 않음(TD-011에 추가), 빈 `hooks: {}`는 제거 후 남지 않음(의미 동일)
 
 ### HQ-208 — Capability 계약
 - Status: Backlog · Risk: 3 (API 계약) · Role: Architect → Reviewer

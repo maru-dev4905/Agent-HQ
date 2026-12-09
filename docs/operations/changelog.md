@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (3) — HQ-207 hook 설치·제거 (PR)
+- [Added] `agent-hq-bridge hooks install|uninstall --settings <file> [--yes]`·`hooks print`: exec form, 미리 보기·확인·백업, 다른 hook 보존, 전역 설정(`~/.claude`) 거부. README에 Bridge 사용법
+
 ## 2026-12-09 (2) — HQ-206 hook 수집 명령 (PR)
 - [Added] `agent-hq-hook [--home]`(`apps/bridge/src/hook.ts`·`hook-bin.ts`): allowlist 뒤 spool에 기록, stdout·stderr 없음, 항상 종료 코드 0, 내부 시한 0.7 s
 - [Changed] RES-002 §8 측정(p99 45~89 ms)과 문서 재확인, TD-011(hook이 `dist` 모듈 실행)

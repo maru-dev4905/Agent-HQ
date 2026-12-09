@@ -36,4 +36,22 @@ pnpm verify                  # typecheck → lint → format:check → test → 
 - Web: `pnpm dev:web` → `http://127.0.0.1:3000`
 - 인프라 종료: `pnpm infra:down`
 
-구조: `apps/api`(NestJS + Fastify), `apps/web`(Next.js), `packages/{domain,events,contracts,database,simulator}`. 의존 방향 규칙은 [coding-standards §4](docs/engineering/coding-standards.md#4-디렉터리-구조와-의존-방향).
+구조: `apps/api`(NestJS + Fastify), `apps/web`(Next.js), `apps/bridge`(Local Bridge), `packages/{domain,events,contracts,database,simulator,adapter-claude-code}`. 의존 방향 규칙은 [coding-standards §4](docs/engineering/coding-standards.md#4-디렉터리-구조와-의존-방향).
+
+## Claude Code 관찰 (Local Bridge, M2)
+
+구조와 보안 경계는 [ADR-0007](docs/decisions/ADR-0007-local-bridge.md)을 본다. hook은 프롬프트·도구 입출력·경로를 디스크에 쓰지 않고, 종료 코드는 항상 0이다. Claude Code를 막지 않는다.
+
+```bash
+pnpm build                                        # apps/bridge/dist 생성 (hook이 이 파일을 실행)
+pnpm --filter @agent-hq/api admin registration-code   # 1회용 등록 코드 (10분)
+node apps/bridge/dist/bin.js pair                 # 코드를 입력(stdin). 토큰은 ~/.agent-hq/bridge/credentials.json (0600)
+node apps/bridge/dist/bin.js run                  # heartbeat + 전송. 켜 두는 동안 hook 신호가 HQ로 간다
+node apps/bridge/dist/bin.js hooks install --settings <관찰할 프로젝트>/.claude/settings.local.json
+node apps/bridge/dist/bin.js status               # 연결, 대기 Event, 격리 개수, hook 스크립트 확인
+```
+
+- 설치는 지정한 파일에만 한다. 변경 내용을 보여 주고 확인을 받으며, 백업을 남기고, 다른 hook은 그대로 둔다. 제거는 `hooks uninstall --settings <같은 파일>`이다.
+- 사용자 전역 설정(`~/.claude/`)에는 쓰지 않는다. 필요하면 `hooks print`로 내용을 받아 직접 붙인다.
+- Bridge가 꺼져 있어도 hook은 spool에 남기고, `run`을 켜면 이어서 보낸다.
+
