@@ -29,6 +29,12 @@ export interface TraceRow {
   agentInstanceId: string | null;
   /** Label of the enclosing agent row, for readers that do not see indentation. */
   parent: string | null;
+  /**
+   * `storeSequence` of the event behind the row (HQ-307): the latest status event of an agent
+   * or task (projector order), the last stored change of a tool call (not necessarily the one
+   * that set its status), the gap record itself.
+   */
+  evidence: string | null;
 }
 
 export interface Trace {
@@ -48,10 +54,22 @@ const seq = (e: EventView): number | null => {
   return typeof s === 'number' ? s : null;
 };
 
-/** Projector order: occurredAt, then sequence (missing first), then idempotency key. */
+const sessionOf = (e: EventView): string | null => str(e.source['externalSessionId']);
+
+/**
+ * Projector order (apps/api `isNewer`): occurredAt, then session, then sequence (a missing
+ * session or sequence first), then idempotency key.
+ */
 export function compareEvents(a: EventView, b: EventView): number {
   const t = Date.parse(a.occurredAt) - Date.parse(b.occurredAt);
   if (t !== 0) return t;
+  const ga = sessionOf(a);
+  const gb = sessionOf(b);
+  if (ga !== gb) {
+    if (ga === null) return -1;
+    if (gb === null) return 1;
+    return ga < gb ? -1 : 1;
+  }
   const sa = seq(a);
   const sb = seq(b);
   if (sa !== sb) {
@@ -72,6 +90,7 @@ interface AgentAcc {
   start: number;
   end: number | null;
   lastStatus: string;
+  evidence: string | null;
 }
 
 function agentStatusOf(type: string, payload: Record<string, unknown>): string | null {
@@ -124,11 +143,19 @@ export function buildTrace(input: {
       start: number;
       end: number | null;
       status: string;
+      evidence: string;
     }
   >();
   const gaps = new Map<
     string,
-    { key: string; at: number; label: string; agent: string | null; affected: Set<string> }
+    {
+      key: string;
+      at: number;
+      label: string;
+      agent: string | null;
+      affected: Set<string>;
+      evidence: string;
+    }
   >();
 
   for (const event of events) {
@@ -148,6 +175,7 @@ export function buildTrace(input: {
           label: range !== null ? `sequence ${range} 누락` : (reason ?? '이벤트 누락'),
           agent: null,
           affected: new Set(),
+          evidence: event.storeSequence,
         });
       }
       if (event.agentInstanceId !== undefined) gaps.get(key)!.affected.add(event.agentInstanceId);
@@ -166,6 +194,7 @@ export function buildTrace(input: {
           start: at,
           end: null,
           lastStatus: 'unknown',
+          evidence: null,
         };
         agents.set(id, agent);
       }
@@ -175,7 +204,10 @@ export function buildTrace(input: {
           str(event.payload['parentExternalAgentId']) ?? agent.parentExternalAgentId;
       }
       const status = agentStatusOf(event.type, event.payload);
-      if (status !== null) agent.lastStatus = status;
+      if (status !== null) {
+        agent.lastStatus = status;
+        agent.evidence = event.storeSequence;
+      }
       // Any later event of the agent reopens it; an end event closes it at its time.
       agent.end = AGENT_END.has(event.type) ? at : null;
     }
@@ -191,11 +223,13 @@ export function buildTrace(input: {
           start: at,
           end: null,
           status: taskStatus,
+          evidence: event.storeSequence,
         };
         tasks.set(taskId, task);
       }
       task.title = str(event.payload['title']) ?? task.title;
       task.status = taskStatus;
+      task.evidence = event.storeSequence;
       task.end = TASK_END.has(event.type) ? at : null;
       if (id !== undefined) task.owner = id;
     }
@@ -251,6 +285,7 @@ export function buildTrace(input: {
       reportedDurationMs: c.durationMs,
       agentInstanceId: c.agentInstanceId,
       parent: null,
+      evidence: c.lastStoreSequence,
     };
   };
 
@@ -260,7 +295,10 @@ export function buildTrace(input: {
   const byStart = (a: Item, b: Item) =>
     (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER) || a.order - b.order;
 
-  const gapRow = (g: { key: string; at: number; label: string }, depth: number): TraceRow => ({
+  const gapRow = (
+    g: { key: string; at: number; label: string; evidence: string },
+    depth: number,
+  ): TraceRow => ({
     kind: 'gap',
     key: `gap:${g.key}`,
     depth,
@@ -271,6 +309,7 @@ export function buildTrace(input: {
     reportedDurationMs: null,
     agentInstanceId: null,
     parent: null,
+    evidence: g.evidence,
   });
 
   const emitAgent = (agent: AgentAcc, depth: number, seen: Set<string>): TraceRow[] => {
@@ -288,6 +327,7 @@ export function buildTrace(input: {
         reportedDurationMs: null,
         agentInstanceId: agent.id,
         parent: null,
+        evidence: agent.evidence,
       },
     ];
     const items: Item[] = [];
@@ -308,6 +348,7 @@ export function buildTrace(input: {
             reportedDurationMs: null,
             agentInstanceId: agent.id,
             parent: null,
+            evidence: t.evidence,
           },
         ],
       });
@@ -359,6 +400,7 @@ export function buildTrace(input: {
           reportedDurationMs: null,
           agentInstanceId: t.owner,
           parent: null,
+          evidence: t.evidence,
         },
       ],
     });
@@ -384,6 +426,7 @@ export function buildTrace(input: {
           reportedDurationMs: null,
           agentInstanceId: null,
           parent: null,
+          evidence: null,
         },
         ...unowned.sort(byStart).flatMap((i) => i.rows),
       ],
@@ -405,4 +448,23 @@ export function buildTrace(input: {
   const from = times.length === 0 ? 0 : Math.min(...times);
   const to = times.length === 0 ? 0 : Math.max(...times);
   return { rows, from, to };
+}
+
+/**
+ * The event an agent's current status rests on, among the given events of that agent: the
+ * latest status event in projector order (a recorded gap counts: it made the status unknown).
+ * Null when none of them sets a status (HQ-307).
+ */
+export function statusEvidence(
+  events: EventView[],
+): { storeSequence: string; status: string } | null {
+  let best: { event: EventView; status: string } | null = null;
+  for (const event of events) {
+    const status =
+      event.type === 'event.gap.detected' ? 'unknown' : agentStatusOf(event.type, event.payload);
+    if (status !== null && (best === null || compareEvents(event, best.event) > 0)) {
+      best = { event, status };
+    }
+  }
+  return best === null ? null : { storeSequence: best.event.storeSequence, status: best.status };
 }

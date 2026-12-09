@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import type { StreamState } from '../lib/stream';
+import { DeveloperModeToggle } from './developer-mode';
 import { useWorkspace } from './workspace';
 
 const STREAM_TEXT: Record<StreamState, string> = {
@@ -42,6 +43,7 @@ export function AppHeader() {
             Trace
           </Link>
         </nav>
+        <DeveloperModeToggle />
       </div>
       <p className={`stream stream-${stream}`} role="status">
         {STREAM_TEXT[stream]}

@@ -237,7 +237,7 @@
   - verification: 단위 테스트(사유 문장, Tool 상태 표시, Tool 표 XSS), `pnpm exec playwright test` 9/9(새 2개), `pnpm verify`(348)
 
 ### HQ-306 — Trace View
-- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #33) · Risk: 2 · Role: Worker → Reviewer
 - Objective: 세션 하나의 Agent·Task·Tool span을 부모-자식 관계, 시작·종료, 소요 시간, 상태, 누락 구간과 함께 본다.
 - Background: ui-ux §4 Trace View, 위 "Trace 데이터 결정"
 - Scope: 세션 목록과 선택(HQ-302), span 계산(Event·Tool 호출), 들여쓰기 트리와 막대, Gap 표시, 끝나지 않은 span 표시
@@ -253,7 +253,7 @@
 - Risks: 긴 세션은 페이지를 나눠 읽는다
 - Execution Log:
   #### Run 2026-12-10-5
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - `lib/trace.ts`(`buildTrace`): Event를 Projector 순서로 정렬한 뒤 span을 만든다. Agent span은 마지막 종료 Event(completed·failed·disconnected) 뒤에 그 Agent의 Event가 없을 때만 닫힌다. Task span도 같은 규칙. Tool span은 Read Model의 시작·종료
     - 부모-자식은 세션 Event의 `externalAgentId`와 `parentExternalAgentId`로 잇는다. 순환이 있어도 멈추지 않는다
@@ -266,7 +266,7 @@
   - verification: 단위 테스트(`lib/trace` 5개: 트리·도착 순서 무관·열린 span·gap 위치·순환), `pnpm exec playwright test` 11/11(새 2개), `pnpm verify`
 
 ### HQ-307 — 원본 Event 보기 (Developer Mode)
-- Status: Backlog · Risk: 2 (콘텐츠 표시) · Role: Worker → Reviewer(보안)
+- Status: In Review (2026-12-10) · Risk: 2 (콘텐츠 표시) · Role: Worker → Reviewer(보안)
 - Objective: Agent 상태와 Trace span에서 그 근거가 된 원본 Event(저장된 형태: 마스킹·필드 제거 후)를 열어 볼 수 있다.
 - Background: 종료 조건 (2), ui-ux §4 Trace "Raw Event 접근(Developer Mode)"
 - Scope: Developer Mode 토글(브라우저 로컬 저장), Event 상세 패널(JSON을 텍스트로만 렌더링), Agent의 `lastStoreSequence`와 span → Event 링크
@@ -275,10 +275,21 @@
 - Dependencies: HQ-306
 - Files Expected to Change: `apps/web/app/components/event-detail.tsx`, `apps/web/lib/**`, `e2e/**`
 - Acceptance Criteria:
-  - [ ] Agent의 현재 상태와 Trace span에서 근거 Event로 이동할 수 있다
-  - [ ] 표시되는 내용은 API가 저장한 값뿐이고 XSS 테스트를 통과한다
+  - [x] Agent의 현재 상태와 Trace span에서 근거 Event로 이동할 수 있다
+  - [x] 표시되는 내용은 API가 저장한 값뿐이고 XSS 테스트를 통과한다
 - Verification: 위험도 2 기준 + G5
 - Risks: 저장된 payload도 마스킹 뒤의 값이라 민감도가 낮지만, Developer Mode는 기본으로 꺼 둔다
+- Execution Log:
+  #### Run 2026-12-10-6
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result:
+    - Developer Mode: 헤더의 체크박스, 이 브라우저의 localStorage에만 저장(저장이 막히면 꺼진 상태). 기본은 꺼짐이고, 서버 렌더에서는 항상 꺼짐
+    - `/events/[storeSequence]`: `GET …/events?after=n-1&limit=1`로 읽고 번호가 같은지 확인한다(새 API 없음). 저장된 값을 `<pre>` 텍스트로만 보여 준다(`EventDetail`). Developer Mode가 꺼져 있으면 내용을 읽지 않는다
+    - 근거 Event 링크: Agent 상세의 현재 상태(최근 Event 중 Projector 순서로 마지막 상태 Event, 없으면 "마지막 Event"), Trace span마다(`TraceRow.evidence`: Agent·Task는 마지막 상태 Event, Tool은 마지막 변경, gap은 기록 자체), Timeline 항목마다
+    - 한계: 연결 끊김으로 `unknown`이 된 경우 근거는 Connection 상태 Event인데, Agent의 Event만 보므로 그 Agent의 마지막 상태 Event를 가리킨다(사유 문장은 HQ-305에서 따로 보임)
+  - 독립 보안 리뷰(승인) 반영: "상태의 근거 Event"는 그 Event가 정한 상태가 화면 상태와 같을 때만 붙이고, 아니면 "마지막 Event"라고 부른다(연결 끊김 `unknown` 포함). 웹 정렬에 세션 비교 추가(Projector와 동일), Tool span 링크는 "마지막 변경 Event", 같은 이름의 체크박스 중복 제거
+  - 재검증: `caffeinate -i`로 감싼 전체 E2E 12/12(45.5s), `pnpm verify`(358)
+  - verification: 단위 테스트(근거 Event 선택, span별 근거, `EventDetail` XSS), E2E 12개 중 11 통과 + 실패 1(HQ-111 disconnect)은 Mac 잠자기 중 발생(ISS-004), 반복 실행 3회 통과. HQ-307 E2E(꺼진 기본값 → 켜기 → Agent 상태·Trace span에서 원본 → 새로 고침 유지 → 끄면 숨김) 3회 통과
 
 ### HQ-308 — 긴 목록과 최근 N건 로드 (TD-010)
 - Status: Backlog · Risk: 2 · Role: Worker → Reviewer

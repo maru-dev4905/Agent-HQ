@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-307 원본 Event (Developer Mode) (PR)
+- [Added] Developer Mode 토글, `/events/[storeSequence]` 원본 Event 보기, Agent 상태·Trace span·Timeline의 근거 Event 링크
+
 ## 2026-12-10 — HQ-306 Trace View (PR)
 - [Added] `/trace`: 세션 선택, Agent·Task·Tool span 트리와 막대, 누락 구간, 끝나지 않은 span 표시(`lib/trace.ts`)
 
