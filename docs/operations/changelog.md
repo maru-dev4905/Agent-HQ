@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (4) — HQ-205 끊김 해제 규칙 고정 (PR)
+- [Changed] domain-model N5: 끊김 해제는 수신 기준 유지(ADR-0007 §8), 세션 생존은 Stale(ppid는 HQ-211 뒤). 재연결 flush 통합 테스트 추가
+
 ## 2026-12-09 (3) — HQ-207 hook 설치·제거 (PR)
 - [Added] `agent-hq-bridge hooks install|uninstall --settings <file> [--yes]`·`hooks print`: exec form, 미리 보기·확인·백업, 다른 hook 보존, 전역 설정(`~/.claude`) 거부. README에 Bridge 사용법
 

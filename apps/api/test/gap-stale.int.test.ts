@@ -357,6 +357,48 @@ describe('connection loss and stale display (HQ-108)', () => {
     expect(await readProjections(db, 'local')).toEqual(live);
   });
 
+  it('a Bridge flushing after reconnect clears unknown, even with events from before the loss (ADR-0007 §8)', async () => {
+    const { connectionId, token } = await connect();
+    const beat = () =>
+      app.inject({
+        method: 'POST',
+        url: `/connections/${connectionId}/heartbeat`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    await beat();
+    await ingest(token, [
+      sessionEvent(0, 'agent.started', { agentName: 'main' }),
+      sessionEvent(1, 'agent.status.changed', { status: 'working' }),
+    ]);
+
+    // The Bridge goes silent: the connection is lost and the agent becomes unknown.
+    const health = app.get(ConnectionHealthService);
+    advance(31_000);
+    await health.evaluateAll();
+    advance(60_000);
+    await health.evaluateAll();
+    expect(await agentStatuses()).toEqual({ main: 'unknown' });
+
+    // Reconnecting alone does not clear it: nothing was heard from the agent yet.
+    advance(1_000);
+    expect((await beat()).json<{ status: string }>().status).toBe('connected');
+    await health.evaluateAll();
+    expect(await agentStatuses()).toEqual({ main: 'unknown' });
+
+    // The outbox is flushed: events captured while HQ could not be reached, whose source time
+    // (occurredAt, sessionEvent uses sequence-based times) is before the loss. HQ received
+    // them after the loss, so the agent shows what it reported (receipt rule kept, §8).
+    advance(1_000);
+    await ingest(token, [
+      sessionEvent(2, 'agent.status.changed', { status: 'waiting', rawStatus: 'stop' }),
+    ]);
+    expect(await agentStatuses()).toEqual({ main: 'waiting' });
+
+    const live = await readProjections(db, 'local');
+    await replayProjections(eventStore, 'local');
+    expect(await readProjections(db, 'local')).toEqual(live);
+  });
+
   it('shows stale from server receive time without changing observedStatus', async () => {
     const { token } = await connect();
     await ingest(token, [sessionEvent(0, 'agent.started', { agentName: 'main' })]);

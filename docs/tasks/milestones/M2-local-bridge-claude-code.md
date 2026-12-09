@@ -226,7 +226,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - 테스트하지 않은 것: append 도중 실패(디스크 가득 참)는 재현하지 않고 코드로만 처리
 
 ### HQ-205 — ADR-0007 결정의 HQ 쪽 반영 (끊김 해제·세션 생존)
-- Status: Backlog · Risk: 3 (Projection 규칙) · Role: Worker → Reviewer
+- Status: In Review (2026-12-09) · Risk: 3 (Projection 규칙) · Role: Worker → Reviewer
 - Objective: ADR-0007의 연결 끊김 해제 기준과 세션 생존 판정을 Projection·조회·Dashboard 표시에 반영한다. 결정이 "현행 유지"면 그 근거와 테스트만 남기고 닫는다.
 - Background: RES-002 §6(HQ-108 Open), ADR-0007 8·9, domain-model N5
 - Scope: `projectConnectionLoss`·`shownAgentStatus` 규칙 변경(결정 시), Replay 동일성 유지, 화면 사유 문구
@@ -235,9 +235,17 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - Dependencies: HQ-201 Accepted
 - Files Expected to Change: `apps/api/src/projection/**`, `apps/api/test/gap-stale.int.test.ts`, `apps/web/lib/status.ts`, `docs/foundation/domain-model.md` 통합 노트
 - Acceptance Criteria:
-  - [ ] 끊긴 뒤 재연결해 끊기기 전 Event가 flush돼도 ADR 결정대로 표시된다(통합 테스트)
-  - [ ] 실시간 = Replay, 순서 무관 테스트가 유지된다
+  - [x] 끊긴 뒤 재연결해 끊기기 전 Event가 flush돼도 ADR 결정대로 표시된다(통합 테스트)
+  - [x] 실시간 = Replay, 순서 무관 테스트가 유지된다
 - Verification: 위험도 3 기준 + G4
+- Execution Log:
+  #### Run 2026-12-09-3
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result: ADR-0007 §8은 "현행 유지"이므로 코드는 바꾸지 않았다. 규칙을 고정하는 통합 테스트를 추가했다.
+    - 시나리오: heartbeat가 끊기면 `unknown`이 되고, 재연결만으로는 `unknown`이 유지된다. 끊기기 전 시각(`occurredAt`)의 Event가 flush되어 끊긴 뒤에 수신되면 보고 상태로 표시된다. Replay 결과도 같다.
+    - domain-model N5의 Open을 결정으로 바꿨고(세션 생존: Stale, `ppid`는 HQ-211 뒤 결정), 화면 사유 문구(`연결이 끊긴 뒤 소식이 없음`)는 그대로 맞아 수정할 것이 없었다.
+  - verification: `apps/api/test/gap-stale.int.test.ts` 10개
+  - 로컬 리뷰: Approve (Nit 3) → 반영: 재연결 heartbeat가 `connected`인지 확인, N5에서 세션 생존을 별도 항목으로 분리, 제목에 확정 범위를 명시
 
 ### HQ-206 — Claude Code hook 수집 명령
 - Status: Done (2026-12-09, PR #21) · Risk: 3 (관찰 대상 Agent 실행 경로) · Role: Worker → Reviewer(보안)
@@ -283,7 +291,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
   - verification(수정 후): Bridge 단위 63개
 
 ### HQ-207 — hook 설치·제거 명령
-- Status: In Review (2026-12-09) · Risk: 3 (harness 설정 파일을 쓰는 도구) · Role: Worker → Reviewer
+- Status: Done (2026-12-09, PR #22) · Risk: 3 (harness 설정 파일을 쓰는 도구) · Role: Worker → Reviewer
 - Objective: 사용자가 명시적으로 고른 위치에만 Agent HQ hook을 추가·제거하고, 기존 hook(Orca, iTerm2 등)과 공존한다.
 - Background: RSK-009, adapter-spec N2, RES-002 §5.1
 - Scope: 설치 명령(대상 설정 파일 지정 필수, 변경 미리 보기 → 확인 후 쓰기, 백업), 제거 명령(Agent HQ가 넣은 항목만), 사용자 전역 설정은 자동 수정하지 않고 붙여 넣을 내용만 출력
@@ -300,7 +308,7 @@ adapter-spec §10 테스트 요구: mapping·duplicate·out-of-order·secret →
 - 공식 문서로 확인함(리뷰어가 대조): `args`가 있으면 셸 없이 직접 실행하는 exec form이고, `timeout`은 초 단위이며, matcher를 생략하면 모든 발생에 실행된다. 실제 세션에서의 동작과 설정 검증이 엄격한지(잘못된 필드가 파일 전체를 무효로 만드는지)는 Unknown이며 HQ-211에서 확인한다.
 - Execution Log:
   #### Run 2026-12-09-2
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result: `hooks.ts`(addHooks·removeHooks·isOurs·isUserGlobal·readSettings·writeSettings(백업 후 원자적 쓰기, 권한 유지, symlink 거부)·snippet), CLI `hooks install|uninstall --settings <file> [--yes]`·`hooks print`, `status`에 hook 스크립트 확인(TD-011), README 안내
   - verification: Bridge 단위 73개(기존 hook·설정 보존, 두 번 설치해도 같음, 제거하면 원본과 같음, 확인 거절 시 무변경, 전역 설정 거부, pair 전·빌드 없음·잘못된 JSON·symlink 거부)
   - 로컬 리뷰(보안 포함): Request Changes (High 1, Medium 2, Low 5, Nit 3) → 반영:
