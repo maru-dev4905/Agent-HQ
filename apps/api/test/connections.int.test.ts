@@ -219,3 +219,90 @@ describe('connections (HTTP)', () => {
     expect(response.headers['cache-control']).toBe('no-store');
   });
 });
+
+describe('capabilities (HQ-208/209)', () => {
+  const snapshot = {
+    adapterVersion: '0.1.0',
+    modes: { attached: true, managed: false },
+    events: ['agent.connected', 'tool.call.started'],
+    controls: { pause: 'unsupported', resume: 'unsupported', cancel: 'unsupported' },
+    features: {
+      subagents: true,
+      toolEvents: true,
+      messageEvents: false,
+      tokenUsage: false,
+      artifacts: false,
+      replay: false,
+      reconciliation: false,
+    },
+  };
+  const put = (id: string, token: string | undefined, payload: unknown) =>
+    app.inject({
+      method: 'PUT',
+      url: `/connections/${id}/capabilities`,
+      ...(token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } }),
+      payload: payload as never,
+    });
+  const listed = async () =>
+    (await app.inject({ method: 'GET', url: '/workspaces/local/connections' })).json<{
+      connections: {
+        connectionId: string;
+        capabilities: unknown;
+        capabilitiesReportedAt: string | null;
+      }[];
+    }>().connections;
+
+  it('is null until declared, then shows the latest snapshot', async () => {
+    const { connectionId, token } = await registerNew();
+    expect((await listed()).find((c) => c.connectionId === connectionId)).toMatchObject({
+      capabilities: null,
+      capabilitiesReportedAt: null,
+    });
+    const response = await put(connectionId, token, { capabilities: snapshot });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      connectionId,
+      capabilitiesReportedAt: current.toISOString(),
+    });
+    const updated = { ...snapshot, adapterVersion: '0.2.0' };
+    expect((await put(connectionId, token, { capabilities: updated })).statusCode).toBe(200);
+    expect((await listed()).find((c) => c.connectionId === connectionId)?.capabilities).toEqual(
+      updated,
+    );
+  });
+
+  it('shows a stored snapshot that no longer matches the contract as not declared', async () => {
+    const { connectionId } = await registerNew();
+    await db.$executeRawUnsafe(
+      `UPDATE connections SET capabilities = '{"controls":{"pause":"supported"}}'::jsonb, capabilities_reported_at = now() WHERE id = $1`,
+      connectionId,
+    );
+    expect((await listed()).find((c) => c.connectionId === connectionId)?.capabilities).toBeNull();
+  });
+
+  it('refuses a revoked token and unknown top-level keys', async () => {
+    const { connectionId, token } = await registerNew();
+    expect((await put(connectionId, token, { capabilities: snapshot, extra: 1 })).statusCode).toBe(
+      400,
+    );
+    await store.revoke(connectionId, current);
+    expect((await put(connectionId, token, { capabilities: snapshot })).statusCode).toBe(401);
+  });
+
+  it('refuses an invalid snapshot, another connection and a missing token', async () => {
+    const first = await registerNew();
+    const second = await registerNew();
+    const bad = await put(first.connectionId, first.token, {
+      capabilities: { ...snapshot, controls: { ...snapshot.controls, pause: 'maybe' } },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toMatchObject({ error: { code: 'VALIDATION_FAILED' } });
+    expect(
+      (await put(second.connectionId, first.token, { capabilities: snapshot })).statusCode,
+    ).toBe(404);
+    expect((await put(first.connectionId, undefined, { capabilities: snapshot })).statusCode).toBe(
+      401,
+    );
+    expect((await listed()).every((c) => c.capabilities === null)).toBe(true);
+  });
+});

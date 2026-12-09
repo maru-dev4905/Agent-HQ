@@ -1,4 +1,5 @@
 import type { ConnectionStatus } from '@agent-hq/domain';
+import type { Prisma } from './generated/prisma/client.js';
 import type { DatabaseClient } from './index.js';
 
 /** What authentication and health checks need to know about a connection. */
@@ -45,6 +46,12 @@ export interface ConnectionStore {
   recordHeartbeat(connectionId: string, now: Date): Promise<ConnectionRecord>;
   /** Returns false when the connection does not exist or was already revoked. */
   revoke(connectionId: string, now: Date): Promise<boolean>;
+  /** Replaces the declared capability snapshot (validated by the caller). */
+  setCapabilities(
+    connectionId: string,
+    capabilities: Prisma.InputJsonValue,
+    now: Date,
+  ): Promise<void>;
   /**
    * Connections whose status may still change: not revoked, or revoked but not yet marked
    * `disconnected` (so revocation is always reflected in status and events).
@@ -128,6 +135,13 @@ export function createConnectionStore(db: DatabaseClient): ConnectionStore {
       });
       const row = await db.connection.findUniqueOrThrow({ where: { id: connectionId }, select });
       return toRecord(row);
+    },
+
+    async setCapabilities(connectionId, capabilities, now) {
+      await db.connection.update({
+        where: { id: connectionId },
+        data: { capabilities, capabilitiesReportedAt: now },
+      });
     },
 
     async revoke(connectionId, now) {

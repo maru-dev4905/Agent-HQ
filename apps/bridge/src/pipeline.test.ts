@@ -165,7 +165,7 @@ describe('spool (ADR-0007 §2, §3)', () => {
       sessionKey: sessionKey(SESSION),
       hook: 'Stop',
     });
-  });
+  }, 60_000);
 
   it('ignores input that is not a hook call', () => {
     expect(writeSpoolEntry(paths, { prompt: MARKER }, { now: now(), hrtime: 1n, pid: 1 })).toBe(

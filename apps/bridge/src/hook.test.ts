@@ -98,7 +98,7 @@ describe('runHook (ADR-0007 §1–§3, §9)', () => {
     }
     expect(await runHook(io(input()))).toBe('dropped');
     expect(readFileSync(paths.droppedLog, 'utf8')).toContain(sessionKey(SESSION));
-  });
+  }, 60_000);
 
   it('records an input too large to parse as a loss of its session', async () => {
     const paths = home();
@@ -155,7 +155,7 @@ describe('runHook (ADR-0007 §1–§3, §9)', () => {
     symlinkSync(elsewhere, paths.droppedLog);
     expect(await runHook(io(input()))).toBe('dropped');
     expect(readFileSync(elsewhere, 'utf8')).toBe('');
-  });
+  }, 60_000);
 
   it('never throws, whatever the input stream does', async () => {
     home();

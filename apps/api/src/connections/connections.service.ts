@@ -1,9 +1,11 @@
 import { Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import {
   errorBody,
+  type CapabilitySnapshot,
   type HeartbeatResponse,
   type RegisterConnectionRequest,
   type RegisterConnectionResponse,
+  type ReportCapabilitiesResponse,
 } from '@agent-hq/contracts';
 import type { ConnectionStore } from '@agent-hq/database';
 import { ConnectionHealthService } from './connection-health.service.js';
@@ -57,6 +59,20 @@ export class ConnectionsService {
       token,
       tokenExpiresAt: tokenExpiresAt.toISOString(),
     };
+  }
+
+  /** Stores the connection's declared capability snapshot (HQ-209). */
+  async reportCapabilities(
+    principal: ConnectionPrincipal,
+    connectionId: string,
+    capabilities: CapabilitySnapshot,
+  ): Promise<ReportCapabilitiesResponse> {
+    if (principal.connectionId !== connectionId) {
+      throw new NotFoundException(errorBody('NOT_FOUND', 'Connection not found'));
+    }
+    const now = this.clock();
+    await this.store.setCapabilities(connectionId, capabilities, now);
+    return { connectionId, capabilitiesReportedAt: now.toISOString() };
   }
 
   /** Records a heartbeat and immediately applies the resulting status (e.g. pending → connected). */

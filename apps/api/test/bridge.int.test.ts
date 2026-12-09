@@ -175,6 +175,12 @@ describe('Bridge pairing and heartbeat (HQ-203)', () => {
     const { io } = await runUntil((out) => out.includes('connected (heartbeat'));
     expect(io.out.join('')).toMatch(/connected \(heartbeat/);
     expect((await connections())[0]?.status).toBe('connected');
+    // `run` declared the Bridge's capabilities at start (HQ-209): observation only, no control.
+    expect((await connections())[0]?.capabilities).toMatchObject({
+      adapterVersion: '0.1.0',
+      modes: { attached: true, managed: false },
+      controls: { pause: 'unsupported', resume: 'unsupported', cancel: 'unsupported' },
+    });
 
     // An agent reported over this connection, then the Bridge goes silent.
     const token = readCredentials(paths(), euid)?.token ?? '';

@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-09 (5) — HQ-208·209 Capability 계약·저장 (PR)
+- [Added] `PUT /connections/:id/capabilities`, `CapabilitySnapshot` 계약, `ConnectionView.capabilities`(미선언 null), migration `connection_capabilities`, Bridge가 `run` 시작 때 보고 (architecture N7a)
+
 ## 2026-12-09 (4) — HQ-205 끊김 해제 규칙 고정 (PR)
 - [Changed] domain-model N5: 끊김 해제는 수신 기준 유지(ADR-0007 §8), 세션 생존은 Stale(ppid는 HQ-211 뒤). 재연결 flush 통합 테스트 추가
 

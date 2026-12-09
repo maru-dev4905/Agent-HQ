@@ -337,3 +337,16 @@ describe('run', () => {
     expect(readFileSync(paths.credentials, 'utf8')).toContain('conn-1');
   });
 });
+
+describe('declared capabilities (HQ-209)', () => {
+  it('match the capability contract', async () => {
+    const { capabilitySnapshotSchema } = await import('@agent-hq/contracts');
+    const { BRIDGE_CAPABILITIES } = await import('./cli.js');
+    expect(capabilitySnapshotSchema.parse(BRIDGE_CAPABILITIES)).toEqual(BRIDGE_CAPABILITIES);
+    expect(BRIDGE_CAPABILITIES.controls).toEqual({
+      pause: 'unsupported',
+      resume: 'unsupported',
+      cancel: 'unsupported',
+    });
+  });
+});
