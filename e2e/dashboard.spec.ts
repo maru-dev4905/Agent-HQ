@@ -458,12 +458,23 @@ test('long log: recent events first, older ones on demand, then live, with nothi
   // Only the most recent 200 at first.
   await expect(list).toHaveAttribute('data-total', '200');
   const more = page.getByRole('button', { name: /이전 Event 200건 더 보기/ });
-  while (await more.isVisible()) await more.click();
+  // Each click waits for its page to land (the label changes while loading).
+  for (let total = 200; await more.isVisible();) {
+    await more.click();
+    await expect(list).not.toHaveAttribute('data-total', String(total));
+    total = Number(await list.getAttribute('data-total'));
+    await expect(page.getByRole('button', { name: '불러오는 중…' })).toHaveCount(0);
+  }
   // Everything, once: the virtual list reports its size to assistive technology too.
   await expect(list).toHaveAttribute('data-total', String(sent));
   await expect(list.locator('li').first()).toHaveAttribute('aria-setsize', String(sent));
   // Rows in the DOM stay proportional to the window.
   expect(await list.locator('li').count()).toBeLessThan(40);
+  // Both lines of a fixed-height row fit inside it (nothing clipped).
+  const row = list.locator('li').first();
+  const rowBox = (await row.boundingBox())!;
+  const summaryBox = (await row.locator('.summary').boundingBox())!;
+  expect(summaryBox.y + summaryBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height + 0.5);
 
   // The stream continues from the head: a new run adds exactly its events.
   const added = await simulate(['--scenario', 'single-agent', '--seed', '99'], connection);

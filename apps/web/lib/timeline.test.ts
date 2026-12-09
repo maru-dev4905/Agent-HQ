@@ -1,6 +1,6 @@
 import type { EventView } from '@agent-hq/contracts';
 import { describe, expect, it } from 'vitest';
-import { fromRecentPage, olderCursor, withLive, withOlder } from './timeline';
+import { expand, fromRecentPage, olderCursor, withLive, withOlder } from './timeline';
 
 const ev = (n: number) => ({ storeSequence: String(n), type: 't' }) as EventView;
 /** Events a..b ascending, as the API returns a page. */
@@ -52,5 +52,24 @@ describe('timeline paging (HQ-308)', () => {
     state = withLive(state, ev(251));
     expect(state.events).toHaveLength(251);
     expect(seqs(state.events).at(-1)).toBe(1);
+  });
+
+  it('started on an empty log, events pushed out of the window can still be read again', () => {
+    let state = fromRecentPage([]);
+    for (let n = 1; n <= 201; n += 1) state = withLive(state, ev(n));
+    expect(state.events).toHaveLength(200);
+    expect(olderCursor(state)).toBe('2');
+    state = withOlder(state, [ev(1)]);
+    expect(olderCursor(state)).toBeNull();
+  });
+
+  it('a live event during an older request cannot open a hole', () => {
+    let state = fromRecentPage(range(101, 300)); // window full, oldest 101
+    const cursor = olderCursor(state);
+    state = expand(state); // request sent
+    state = withLive(state, ev(301)); // arrives before the answer
+    expect(olderCursor(state)).toBe(cursor);
+    state = withOlder(state, range(1, 100));
+    expect(seqs(state.events)).toEqual(seqs(range(1, 301)).reverse());
   });
 });

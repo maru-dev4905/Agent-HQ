@@ -38,7 +38,19 @@ export function withLive(state: TimelineState, event: EventView): TimelineState 
   const expanded = state.keep > RECENT;
   const keep = expanded ? state.keep + 1 : state.keep;
   const events = mergeEvents(state.events, [event], keep);
-  return events === state.events ? state : { ...state, events, keep };
+  if (events === state.events) return state;
+  // The log was empty when the page opened: its first live event is the start of the log.
+  const start = state.start === '' ? (events.at(-1)?.storeSequence ?? '') : state.start;
+  return { events, keep, start };
+}
+
+/**
+ * Called when an older page is requested: from now on nothing held is dropped, so the
+ * requested cursor stays the oldest event until the page arrives (no hole can open).
+ */
+export function expand(state: TimelineState): TimelineState {
+  const keep = Math.max(state.keep, state.events.length) + 1;
+  return keep === state.keep ? state : { ...state, keep };
 }
 
 /** Cursor for the next older page, or null when there is nothing older. */

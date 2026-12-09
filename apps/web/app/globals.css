@@ -353,10 +353,13 @@ button.link {
   box-sizing: border-box;
 }
 .timeline.virtual li {
+  /* 19 + 19 + 1 (border) + 1 (padding) = 40 px: both lines fit, no row gap. */
   height: 40px;
   box-sizing: border-box;
+  padding: 1px 0 0;
+  gap: 0 8px;
   grid-template-columns: 90px 190px 1fr;
-  grid-template-rows: 18px 18px;
+  grid-template-rows: 19px 19px;
   overflow: hidden;
 }
 .timeline.virtual li > * {

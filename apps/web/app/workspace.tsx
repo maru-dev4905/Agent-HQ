@@ -18,6 +18,7 @@ import {
   RECENT,
   withLive,
   withOlder,
+  expand,
   type TimelineState,
 } from '../lib/timeline';
 import { browserStreamDeps, throttle, WorkspaceStream, type StreamState } from '../lib/stream';
@@ -67,16 +68,19 @@ async function getJson(path: string): Promise<unknown> {
  * A malformed answer is reported like a failed request and the last good view is kept.
  */
 /** An event page (`GET …/events`), its events checked like stream messages. */
-async function eventPage(query: string): Promise<{ events: EventView[]; headCursor: string }> {
+async function eventPage(
+  query: string,
+): Promise<{ events: EventView[]; headCursor: string; invalid: number }> {
   const body = (await getJson(`/events?${query}`)) as Record<string, unknown> | null;
   const raw = body?.['events'];
   const head = body?.['headCursor'];
   if (!Array.isArray(raw) || typeof head !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(head)) {
     throw new Error('unexpected response: event page');
   }
-  const events = raw.map((e) => parseEvent(JSON.stringify(e)));
-  if (events.some((e) => e === null)) throw new Error('unexpected response: event page');
-  return { events: events as EventView[], headCursor: head };
+  // Like the stream: a malformed event is skipped and reported, the rest is used.
+  const parsed = raw.map((e) => parseEvent(JSON.stringify(e)));
+  const events = parsed.filter((e): e is EventView => e !== null);
+  return { events, headCursor: head, invalid: parsed.length - events.length };
 }
 
 function listOf<T>(body: unknown, key: string): T {
@@ -104,6 +108,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const inFlight = useRef(false);
   const again = useRef(false);
   const olderInFlight = useRef(false);
+  const epoch = useRef(0);
   const startRecentRef = useRef<() => () => void>(() => () => undefined);
   const stopRecentRef = useRef<() => void>(() => undefined);
 
@@ -117,8 +122,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const attempt = (n: number) => {
       eventPage(`before=head&limit=${RECENT}`)
-        .then(({ events, headCursor }) => {
+        .then(({ events, headCursor, invalid }) => {
           if (cancelled) return;
+          if (invalid > 0) setLoadError(`형식이 잘못된 Event ${invalid}건을 건너뛰었습니다`);
           setTimeline(fromRecentPage(events));
           target.restart(BigInt(headCursor));
         })
@@ -183,6 +189,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     streamRef.current = workspaceStream;
     refresh();
     const stopRecent = startFromRecent(workspaceStream);
+    stopRecentRef.current = stopRecent;
     startRecentRef.current = () => startFromRecent(workspaceStream);
     return () => {
       clearInterval(tick);
@@ -196,6 +203,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const resetStream = useCallback(() => {
     setTimeline(emptyTimeline());
     setModels(null);
+    epoch.current += 1; // drops an older page still in flight for the old log
+    olderInFlight.current = false;
+    setLoadingOlder(false);
     stopRecentRef.current();
     stopRecentRef.current = startRecentRef.current();
   }, []);
@@ -203,14 +213,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const loadOlder = useCallback(() => {
     const cursor = olderCursor(timelineRef.current);
     if (cursor === null || olderInFlight.current) return;
+    const mine = epoch.current;
     olderInFlight.current = true;
     setLoadingOlder(true);
+    // Keep everything held while the page is on its way: the cursor stays the oldest event.
+    setTimeline(expand);
     eventPage(`before=${cursor}&limit=${RECENT}`)
-      .then(({ events }) => setTimeline((current) => withOlder(current, events)))
-      .catch((error: unknown) =>
-        setLoadError(error instanceof Error ? error.message : String(error)),
-      )
+      .then(({ events }) => {
+        if (epoch.current !== mine) return;
+        setTimeline((current) =>
+          // Applied only onto the state it was asked for (no hole, no foreign page).
+          olderCursor(current) === cursor ? withOlder(current, events) : current,
+        );
+      })
+      .catch((error: unknown) => {
+        if (epoch.current === mine) {
+          setLoadError(error instanceof Error ? error.message : String(error));
+        }
+      })
       .finally(() => {
+        if (epoch.current !== mine) return;
         olderInFlight.current = false;
         setLoadingOlder(false);
       });
