@@ -31,15 +31,18 @@ const nextConfig: NextConfig = {
   rewrites() {
     // Only the read endpoints the dashboard uses: registration, heartbeats and ingestion
     // stay unreachable through the web server (the API has no user login yet, security §5).
+    // Path parameters are restricted to ID characters: an encoded `..` would otherwise be
+    // normalized in the destination URL and reach other API paths.
     return Promise.resolve([
       {
         source:
-          '/hq-api/workspaces/:workspaceId/:view(agents|tasks|connections|events|stream|sessions|tool-calls)',
+          '/hq-api/workspaces/:workspaceId([A-Za-z0-9_-]+)/:view(agents|tasks|connections|events|stream|sessions|tool-calls)',
         destination: `${API_URL}/workspaces/:workspaceId/:view`,
       },
       // Agent detail (M3, HQ-302): one path segment, the agent's HQ ID.
       {
-        source: '/hq-api/workspaces/:workspaceId/agents/:agentInstanceId',
+        source:
+          '/hq-api/workspaces/:workspaceId([A-Za-z0-9_-]+)/agents/:agentInstanceId([A-Za-z0-9_-]+)',
         destination: `${API_URL}/workspaces/:workspaceId/agents/:agentInstanceId`,
       },
     ]);

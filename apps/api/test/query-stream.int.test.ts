@@ -268,7 +268,22 @@ describe('query API', () => {
     const empty = eventPageSchema.parse(
       (await app.inject({ method: 'GET', url: '/workspaces/local/events?before=1' })).json(),
     );
-    expect(empty).toMatchObject({ events: [], prevCursor: '1' });
+    const head = (await allSequences()).at(-1);
+    expect(empty).toMatchObject({
+      events: [],
+      prevCursor: '1',
+      nextCursor: head,
+      headCursor: head,
+    });
+
+    // A `before` past the head reads from the head.
+    const beyond = eventPageSchema.parse(
+      (
+        await app.inject({ method: 'GET', url: '/workspaces/local/events?before=999999&limit=2' })
+      ).json(),
+    );
+    expect(beyond.events.map((e) => e.storeSequence)).toEqual((await allSequences()).slice(-2));
+    expect(beyond.nextCursor).toBe(head);
   });
 
   it('filters events by agent and by session, and serves agent detail and sessions (HQ-302)', async () => {
@@ -359,6 +374,36 @@ describe('query API', () => {
       ).json(),
     ).events;
     expect(sessionEvents).toHaveLength(delegationEvents.length);
+
+    // Filters combine with AND: an agent outside the session yields nothing; so does an
+    // unknown connection; and the newest page of a filter reads backward within it.
+    const solo = sessions.sessions.find((x) => x !== delegation)!;
+    const mismatch = eventPageSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/events?agentInstanceId=${worker.agentInstanceId}&connectionId=${solo.connectionId}&externalSessionId=${encodeURIComponent(solo.externalSessionId)}`,
+        })
+      ).json(),
+    );
+    expect(mismatch.events).toEqual([]);
+    const unknown = eventPageSchema.parse(
+      (
+        await app.inject({ method: 'GET', url: '/workspaces/local/events?connectionId=no-such' })
+      ).json(),
+    );
+    expect(unknown.events).toEqual([]);
+    const newestOfWorker = eventPageSchema.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/local/events?agentInstanceId=${worker.agentInstanceId}&before=head&limit=2`,
+        })
+      ).json(),
+    ).events;
+    expect(newestOfWorker.map((e) => e.storeSequence)).toEqual(
+      workerEvents.slice(-2).map((e) => e.storeSequence),
+    );
 
     // Limit and truncation.
     const one = sessionListSchema.parse(

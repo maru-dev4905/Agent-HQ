@@ -169,8 +169,13 @@ export function createQueryStore(db: DatabaseClient): QueryStore {
         WITH session_events AS (
           SELECT e.connection_id, e.external_session_id, e.type, e.occurred_at, e.received_at,
                  e.sequence, e.idempotency_key, e.agent_instance_id,
-                 (e.type = 'event.gap.detected' AND e.source->>'adapterId' = 'hq') AS hq_gap,
-                 e.payload
+                 COALESCE(e.type = 'event.gap.detected' AND e.source->>'adapterId' = 'hq', false)
+                   AS hq_gap,
+                 -- Only the gap range is needed from payloads; never carry whole payloads.
+                 CASE WHEN e.type = 'event.gap.detected'
+                      THEN e.payload->>'fromSequence' END AS gap_from,
+                 CASE WHEN e.type = 'event.gap.detected'
+                      THEN e.payload->>'toSequence' END AS gap_to
           FROM events e
           WHERE e.workspace_id = ${workspaceId} AND e.external_session_id IS NOT NULL ${connection}
         ),
@@ -178,9 +183,10 @@ export function createQueryStore(db: DatabaseClient): QueryStore {
           SELECT connection_id, external_session_id,
                  min(occurred_at) FILTER (WHERE NOT hq_gap) AS first_event_at,
                  max(occurred_at) FILTER (WHERE NOT hq_gap) AS last_event_at,
-                 max(received_at) AS last_received_at,
+                 -- HQ gap records carry detection time, not receipt of source events.
+                 max(received_at) FILTER (WHERE NOT hq_gap) AS last_received_at,
                  count(*) FILTER (WHERE NOT hq_gap) AS event_count,
-                 count(DISTINCT (payload->>'fromSequence', payload->>'toSequence')) FILTER (WHERE hq_gap)
+                 count(DISTINCT (gap_from, gap_to)) FILTER (WHERE hq_gap)
                    + count(*) FILTER (WHERE type = 'event.gap.detected' AND NOT hq_gap) AS gap_count
           FROM session_events
           GROUP BY connection_id, external_session_id
@@ -190,7 +196,9 @@ export function createQueryStore(db: DatabaseClient): QueryStore {
                  connection_id, external_session_id, agent_instance_id
           FROM session_events
           WHERE type = 'agent.connected' AND agent_instance_id IS NOT NULL
-          ORDER BY connection_id, external_session_id, occurred_at, sequence NULLS LAST, idempotency_key
+          -- Projector order: a missing sequence sorts first, keys compare by code point.
+          ORDER BY connection_id, external_session_id, occurred_at, sequence NULLS FIRST,
+                   idempotency_key COLLATE "C"
         )
         SELECT s.connection_id, s.external_session_id, s.first_event_at, s.last_event_at,
                s.last_received_at, s.event_count, s.gap_count,

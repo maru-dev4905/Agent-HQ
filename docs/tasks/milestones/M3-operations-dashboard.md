@@ -143,6 +143,12 @@
     - API: `GET …/agents/:id`, `GET …/sessions`, Event 필터·`before`. head를 먼저 읽어 페이지의 상한으로 쓴다(그래서 `headCursor`부터 연 스트림이 빠짐 없이 이어짐). HQ-301의 임시 400 거부는 제거
     - Web rewrite에 `sessions`·`tool-calls`·Agent 상세 경로 추가
   - 관찰: 시뮬레이터 시나리오들은 메인 Agent 외부 ID(`agent_main`)가 같다. 그래서 한 Connection에서 여러 세션을 돌리면 같은 Agent instance가 된다. Claude Code는 `main:<session>`이라 해당하지 않는다. 테스트는 세션 ID로 구분했다
+  - 독립 리뷰(general-purpose, 조건부 승인) 반영:
+    - 메인 Agent 정렬을 Projector와 맞춤(`sequence NULLS FIRST`, `idempotency_key COLLATE "C"`)
+    - 세션 집계가 payload 전체 대신 gap 범위 두 값만 읽음, `lastReceivedAt`에서 HQ gap 기록 제외, `hq_gap` NULL 방어
+    - Web rewrite 경로 파라미터를 ID 문자로 제한(인코딩한 `..`가 목적지 URL에서 정규화돼 다른 API 경로로 가는 것 차단. 기존 규칙에도 있던 문제)
+    - 경계 테스트 추가: `before` > head, 빈 페이지의 `nextCursor`·`headCursor`, 맞지 않는 AND 필터, 없는 Connection, 필터 + 거꾸로 읽기
+    - 세션 집계 인덱스·성능은 TD-013으로 남김(HQ-308에서 측정)
   - verification: 통합 테스트(거꾸로 읽는 페이지·`headCursor` 이음·빈 페이지, Agent·세션 필터, Agent 상세 부모·자식·404, 세션 목록·`truncated`, `gapCount`=구간 1개), `pnpm verify`(337), `pnpm test:integration`(87)
 
 ### HQ-303 — Tool 호출 Read Model
