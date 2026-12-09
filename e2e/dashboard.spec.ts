@@ -171,11 +171,19 @@ test('keyboard and navigation: visible focus, agent page, one shared stream (HQ-
 
   // Tab reaches the agent link; its focus ring is drawn.
   const link = agentRow(page, 'worker').getByRole('link', { name: 'worker' });
-  for (let i = 0; i < 20 && !(await link.evaluate((el) => el === document.activeElement)); i++) {
+  const href = await link.getAttribute('href');
+  const focusedHref = () => page.locator(':focus').getAttribute('href', { timeout: 1000 });
+  for (let i = 0; i < 20 && (await focusedHref().catch(() => null)) !== href; i++) {
     await page.keyboard.press('Tab');
   }
   await expect(link).toBeFocused();
-  const outline = await link.evaluate((el) => getComputedStyle(el).outlineStyle);
+  // Runs in the browser; the e2e project has no DOM types, hence the cast.
+  const outline = await link.evaluate(
+    (el) =>
+      (
+        globalThis as unknown as { getComputedStyle(e: unknown): { outlineStyle: string } }
+      ).getComputedStyle(el).outlineStyle,
+  );
   expect(outline).not.toBe('none');
 
   await page.keyboard.press('Enter');
@@ -199,8 +207,9 @@ test('narrow screen: 360 px wide reads in one column without horizontal scrollin
   await openDashboard(page);
   await simulate(['--scenario', 'delegation', '--seed', '1'], connection);
   await expect(agentRows(page)).toHaveCount(3);
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  // Evaluated in the browser (string: the e2e project has no DOM types).
+  const overflow = await page.evaluate<number>(
+    'document.documentElement.scrollWidth - document.documentElement.clientWidth',
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
