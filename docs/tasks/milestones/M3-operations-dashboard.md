@@ -368,7 +368,7 @@
 - Out of Scope: 구현, 새 의존성 추가(ADR에서 제안만)
 - Interfaces: Produces ADR-0008(M4 Task 분해의 입력)
 - Dependencies: HQ-300
-- Files Expected to Change: `docs/research/RES-004-*.md`, `docs/research/README.md`, `docs/decisions/ADR-0008-*.md`, `docs/decisions/README.md`
+- Files Expected to Change: `docs/research/RES-004-*.md`, `docs/research/README.md`, `docs/decisions/ADR-0008-*.md`, `docs/decisions/README.md`, `docs/operations/risks.md`(RSK-013 갱신), `docs/foundation/product.md`(OQ-6 상태 링크만) — 뒤 둘은 리뷰에서 추가(2026-12-10)
 - Acceptance Criteria:
   - [x] 후보마다 근거(공식 문서·버전·라이선스)가 있다
   - [x] ADR-0008이 Proposed로 작성되고 사용자 결정 항목이 정리된다
@@ -379,4 +379,5 @@
   - agent_id: claude-code:main (Researcher → Architect) · status: In Review
   - result: [RES-004](../../research/RES-004-3d-office.md)(후보 5개: 버전·게시일·라이선스는 npm 레지스트리, 기능은 R3F 공식 문서), [ADR-0008](../../decisions/ADR-0008-mvp-3d-office-scope.md) Proposed(범위 A 관찰 전용, three + R3F, 사용자 결정 4개). 새 의존성 설치 없음
   - Unknown으로 남긴 것: 실제 번들 크기, WebGPURenderer 대체 동작(공식 매뉴얼 404), Babylon tree-shaking 효과
+  - 독립 리뷰(조건부 승인) 반영: "수집을 막을 수 없다"를 추론으로 표기하고 수집 비방해 측정 목표 추가, 평균 프레임 대신 Long Task 기준, 애니메이션은 상태 전환에만(demand 렌더와 맞춤), ui-ux §3 화면 영역·상호작용 범위 표와 결정 5 추가, drei 의존 기능 구분, pixi.js 게시일 정정, "2주 미만"을 탈락 근거에서 뺌, RSK-013·OQ-6 갱신
 
