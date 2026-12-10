@@ -1,6 +1,6 @@
 # RES-004 — 3D Office 기술과 목표 수준
 
-> 상태: Concluded (2026-12-10, HQ-310) → 결정 제안은 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) (Proposed)
+> 상태: Concluded (2026-12-10, HQ-310) → 결정 제안은 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) (Accepted 2026-12-10)
 > 질문: M4(Phase 4) 3D Office를 무엇으로, 어디까지 만드는가? OQ-6(장식 vs 조작 인터페이스)의 입력.
 > 입력: [product](../foundation/product.md) §3D Office·OQ-6, [ui-ux](../foundation/ui-ux.md) §3·§7·§8, [roadmap](../foundation/roadmap.md) M4, [architecture](../foundation/architecture.md) 기술 표(3D: React Three Fiber + Three.js), [risks](../operations/risks.md) 3D 항목, M3 결과(HQ-301~309).
 
@@ -56,4 +56,4 @@
 
 ## 6. 결론
 - 기술: three + @react-three/fiber(+ 필요 시 drei). 이미 architecture 표의 선택이고, React 19·Next.js 16 구성과 맞고, 라이선스·버전 조건을 만족한다. Babylon·PlayCanvas는 기능은 많지만 공식 React 통합이 없고 명령형이며 패키지가 크다.
-- 범위: A(관찰 전용). 결정은 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md)(Proposed)에서 사용자가 한다.
+- 범위: A(관찰 전용). 결정은 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md)(Accepted 2026-12-10)에서 사용자가 한다.

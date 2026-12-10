@@ -156,7 +156,7 @@
 - Proposed Solution: Projection 계약 고정 후 착수(M4), RES-004에서 목표 수준(OQ-6) 결정, 저사양 대체 뷰.
 - Verification Method: RES-004 결과와 M4 범위 승인.
 - Related Tasks: RES-004, HQ-310, ADR-0008
-- Created / Updated: 2026-11-22 / 2026-12-10 (RES-004 Concluded, 범위·목표는 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) Proposed. 승인 전까지 Open)
+- Created / Updated: 2026-11-22 / 2026-12-10 (RES-004 Concluded, 범위·목표는 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) Accepted. M4에서 목표 측정으로 확인할 때까지 Open)
 
 ### RSK-014 — 개발 환경 재현성 부재
 - Status / Priority / 범위: Open / M×H / Process

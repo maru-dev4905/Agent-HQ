@@ -1,6 +1,6 @@
 # ADR-0008: MVP 3D Office — 관찰 전용 뷰, three + React Three Fiber
 
-- Status: Proposed
+- Status: Accepted (2026-12-10, 사용자 승인 — 결정 항목 1~5 모두 제안대로)
 - Date: 2026-12-10
 - Deciders: 사용자 / 제안: Claude (Architect, HQ-310)
 - Supersedes: 없음. OQ-6(product)을 결정하고, architecture 기술 표의 3D 항목(React Three Fiber + Three.js)을 M4 범위에서 구체화한다
@@ -61,3 +61,13 @@ MVP 3D Office는 어디까지(OQ-6) 무엇으로 만드는가?
 5. Decision 7의 화면 영역·상호작용 범위 표(포함/제외)에 동의하는가?
 
 승인되면 M4 Task를 나눈다(roadmap). 이 ADR이 Accepted가 되기 전에는 3D 의존성을 설치하지 않는다.
+
+### 승인 기록 (2026-12-10)
+사용자가 제안 전체를 승인했다("그냥 승인해"). 각 항목은 제안대로 정해졌다.
+1. 범위 A(관찰 전용)
+2. three + @react-three/fiber. drei는 처음부터 허용하지 않고, 기능이 필요할 때 Task에 근거를 적고 추가한다(Decision 2)
+3. RES-004 §5 목표. 프레임 관련 숫자는 M4 첫 Task 측정 뒤 확정할 수 있다
+4. 기본 도형으로 시작, ui-ux §9 레퍼런스는 Design System 단계
+5. Decision 7의 범위 표
+
+새 의존성(three, fiber)의 실제 추가는 이 ADR을 근거로 M4 Task에서 한다.

@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — ADR-0008 Accepted
+- [Decision] MVP 3D Office = 관찰 전용 뷰, three + React Three Fiber(사용자 승인, 결정 항목 1~5 제안대로). OQ-6 결정
+
 ## 2026-12-10 — HQ-313 가상 Timeline 접근성 (PR)
 - [Changed] 포커스가 있는 행 유지, 실시간 Event가 와도 스크롤 위치 고정, 보관 상한 5만 건(닿으면 안내). 실시간 Event 병합 빠른 경로. TD-014는 (1)만 남음
 
