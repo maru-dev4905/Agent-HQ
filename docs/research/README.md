@@ -84,7 +84,7 @@
 - Verification Method: M4 범위 ADR.
 - Related Tasks: M4
 - Created / Updated: 2026-11-22
-- Result: three + @react-three/fiber(MIT), 범위는 관찰 전용 3D 뷰(조작 없음) 제안. 결정은 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) (Proposed). 상세: [RES-004](RES-004-3d-office.md) (2026-12-10, HQ-310)
+- Result: three + @react-three/fiber(MIT), 범위는 관찰 전용 3D 뷰(조작 없음) 제안. 결정은 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) (Accepted 2026-12-10). 상세: [RES-004](RES-004-3d-office.md) (2026-12-10, HQ-310)
 
 ### RES-005 — 저장소·실시간 처리 부하
 - Status / Priority: Open / Medium

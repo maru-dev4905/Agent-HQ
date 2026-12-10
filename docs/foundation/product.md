@@ -246,5 +246,5 @@ MVP는 **로컬 셀프호스트**로 실행한다 (Docker Compose로 API와 Post
 | OQ-3 | 첫 실제 관찰 대상 | **해소** → D-007 (Claude Code) |
 | OQ-4 | General Users의 범위 | 명세서 §4.2로 정의됨. 로컬 셀프호스트의 Docker 요구가 이 사용자층에게 장벽이 된다 → [RSK-015](../operations/risks.md) |
 | OQ-5 | Orca 등 기존 Agent 도구와의 관계 (경쟁 / 데이터 소스 / 상위 계층) | Open → RES-006, [RSK-010](../operations/risks.md) |
-| OQ-6 | MVP 3D Office 최소 범위 | Open → [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) Proposed (2026-12-10, RES-004) |
+| OQ-6 | MVP 3D Office 최소 범위 | Decided → [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) Accepted (2026-12-10): 관찰 전용 3D 뷰 |
 | OQ-7 | 팀 기능 시점 | 명세서 P1(팀 Workspace·RBAC)로 정의됨 |

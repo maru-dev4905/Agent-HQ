@@ -2,7 +2,7 @@
 
 > 목표: 실제 Event를 이해할 수 있는 UI로 표현한다. Dashboard v0(HQ-109)을 Overview·Agent 상세·Tool 활동·Trace·원본 Event로 넓힌다.
 > 종료 조건 (명세서 Phase 3): (1) Event 발생 후 UI 상태 반영 (2) Agent 상태와 원본 Event 추적 가능 (3) 연결 끊김 표현 (4) 이벤트 누락 구간 표현 (5) Dashboard와 API 상태 일치
-> 상태: In Progress (2026-12-09 계획 작성, HQ-300). 2026-12-10: HQ-301~310·312·313 Done. 남은 것: HQ-311(실세션, 사용자 결정), ADR-0008 결정(M4 전제)
+> 상태: In Progress (2026-12-09 계획 작성, HQ-300). 2026-12-10: HQ-301~310·312·313 Done. 남은 것: HQ-311(실세션, 사용자 결정). ADR-0008 Accepted(2026-12-10)
 > 입력: [ui-ux](../../foundation/ui-ux.md) §4·§7·§8, [architecture](../../foundation/architecture.md) N6·N7·N7a, [domain-model](../../foundation/domain-model.md) N4·N5, TD-010(Timeline 전체 replay), TD-012(SIGKILL 세션), M2 결과([RES-002 §9](../../research/RES-002-claude-code-signals.md))
 > 각 Task의 Verification은 [quality-gates §3](../../engineering/quality-gates.md#3-위험도별-필수-gate)을 따른다. 리뷰는 로컬 독립 리뷰이며, CodeRabbit은 쓰지 않는다(2026-12-09).
 > 승인 공통: migration 적용·Docker·새 의존성은 CLAUDE.md §6 대상이다. 2026-12-09부터는 사용자 자율 진행 승인 범위 안에서 진행하고 Task 기록에 남긴다.
@@ -361,7 +361,7 @@
 - Verification: 위험도 1 기준
 
 ### HQ-310 — RES-004 3D 기술 조사와 OQ-6 ADR (Proposed)
-- Status: Done (2026-12-10, PR #37; ADR-0008은 Proposed로 사용자 결정 대기) · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
+- Status: Done (2026-12-10, PR #37; ADR-0008은 2026-12-10 사용자 승인으로 Accepted) · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
 - Objective: M4 착수 전에 3D 기술 후보·목표 성능·대체 화면을 조사하고, MVP 3D 최소 범위(장식 vs 조작 인터페이스)를 ADR로 제안한다.
 - Background: RES-004, OQ-6, ui-ux §3·§7·§8, 명세서 Phase 4
 - Scope: 후보 비교(라이선스·번들 크기·접근성·Next.js 통합), 성능 목표(이벤트 폭주 시 렌더링이 수집을 방해하지 않음), ADR-0008(Proposed)
