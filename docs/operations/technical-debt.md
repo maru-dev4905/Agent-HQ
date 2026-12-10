@@ -154,10 +154,10 @@
 - Created / Updated: 2026-12-10 / 2026-12-10 (HQ-312 측정)
 
 ### TD-014 — 가상 Timeline의 키보드 접근·스크롤 위치 한계
-- Status / Priority: Open / Low
+- Status / Priority: Open / Low — (2)(3)(4)는 HQ-313에서 해결, (1)만 남음
 - Description: Timeline이 200건을 넘으면 보이는 행 ± 10행만 그린다(HQ-308). 그래서 (1) 창 밖 행의 원본 링크(Developer Mode)는 Tab으로 갈 수 없고 영역을 스크롤해야 한다. (2) 포커스가 있던 행이 스크롤로 사라지면 포커스가 body로 간다. (3) 스크롤해 둔 상태에서 실시간 Event가 위에 추가되면 보던 내용이 한 행씩 밀린다. (4) 과거를 읽은 뒤에는 그 기록과 실시간 Event를 계속 쌓으므로, 탭을 오래 열어 두면 메모리가 늘어난다.
 - Impact: 키보드·스크린리더 사용자가 긴 Timeline을 훑기 불편하다. 영역은 `tabIndex=0`이라 화살표 키로 스크롤할 수 있다.
-- Proposed Solution: 포커스가 있는 행은 창 밖이어도 렌더 유지, 위에 추가될 때 scrollTop 보정, 확장 상태의 상한(예: 5만 건) 검토.
+- Proposed Solution: (1) 남은 것: 창 밖 행으로 Tab 이동(예: 목록 안 화살표 키로 행 이동 + 해당 행으로 스크롤). HQ-313에서 해결한 것: 포커스가 있는 행은 창 밖이어도 렌더 유지, 위에 Event가 추가되면 scrollTop 보정(아래로 스크롤한 경우), 보관 상한 5만 건(`MAX_KEEP`, 넘으면 오래된 것부터 빼고 "이전 더 보기"로 다시 읽을 수 있음).
 - Verification Method: 키보드만으로 1만 건 Timeline의 임의 행 원본 링크까지 이동, 실시간 수신 중 스크롤 위치 유지 확인.
-- Related Tasks: HQ-308
-- Created / Updated: 2026-12-10
+- Related Tasks: HQ-308, HQ-313
+- Created / Updated: 2026-12-10 / 2026-12-10 (HQ-313)

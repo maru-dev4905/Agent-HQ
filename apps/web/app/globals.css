@@ -350,7 +350,13 @@ button.link {
   border: 1px solid var(--line);
 }
 .timeline.virtual {
+  position: relative;
   box-sizing: border-box;
+}
+.timeline.virtual > li {
+  position: absolute;
+  left: 0;
+  right: 0;
 }
 .timeline.virtual li {
   /* 19 + 19 + 1 (border) + 1 (padding) = 40 px: both lines fit, no row gap. */

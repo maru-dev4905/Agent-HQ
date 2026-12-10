@@ -1,7 +1,7 @@
 'use client';
 
 import type { AgentView, EventView } from '@agent-hq/contracts';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isGap, summarize } from '../../lib/events';
 import { EvidenceLink } from '../developer-mode';
 
@@ -16,11 +16,14 @@ function Item(props: {
   event: EventView;
   names: Map<string, string | null>;
   position?: { index: number; total: number };
+  style?: CSSProperties;
 }) {
   const { event } = props;
   return (
     <li
       className={isGap(event) ? 'gap' : undefined}
+      style={props.style}
+      data-seq={event.storeSequence}
       {...(props.position === undefined
         ? {}
         : { 'aria-posinset': props.position.index + 1, 'aria-setsize': props.position.total })}
@@ -44,38 +47,81 @@ function Item(props: {
   );
 }
 
+/** How far down the list a row that was on top can have moved after new events (anchoring). */
+const ANCHOR_SEARCH = 1000;
+
 /**
  * Renders only the rows in view plus a margin, so the DOM stays proportional to the window,
- * not to the number of events. Rows keep their order and expose their position to assistive
- * technology (aria-posinset / aria-setsize).
+ * not to the number of events. Rows are absolutely positioned, keep their order in the DOM and
+ * expose their position to assistive technology (aria-posinset / aria-setsize).
+ * TD-014: the row holding keyboard focus stays rendered when scrolled out of view, and new
+ * events arriving on top do not move what the reader is looking at once scrolled down.
  */
 function VirtualList(props: { events: EventView[]; names: Map<string, string | null> }) {
   const [top, setTop] = useState(0);
+  const [focused, setFocused] = useState<string | null>(null);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const firstSeq = useRef<string | undefined>(undefined);
   const total = props.events.length;
+
+  // Anchoring: if the reader has scrolled down and events were added above, scroll by as many
+  // rows so the same events stay in view.
+  useLayoutEffect(() => {
+    const previous = firstSeq.current;
+    firstSeq.current = props.events[0]?.storeSequence;
+    const el = windowRef.current;
+    if (el === null || previous === undefined || el.scrollTop === 0) return;
+    const limit = Math.min(ANCHOR_SEARCH, props.events.length);
+    for (let i = 1; i < limit; i += 1) {
+      if (props.events[i]!.storeSequence === previous) {
+        el.scrollTop += i * ROW_PX;
+        setTop(el.scrollTop);
+        return;
+      }
+    }
+  }, [props.events]);
+
   const first = Math.max(0, Math.floor(top / ROW_PX) - OVERSCAN);
   const last = Math.min(total, Math.ceil((top + VIEW_PX) / ROW_PX) + OVERSCAN);
+  const indexes: number[] = [];
+  for (let i = first; i < last; i += 1) indexes.push(i);
+  if (focused !== null) {
+    const at = props.events.findIndex((e) => e.storeSequence === focused);
+    if (at !== -1 && (at < first || at >= last)) {
+      indexes.push(at);
+      indexes.sort((a, b) => a - b);
+    }
+  }
   return (
     <div
+      ref={windowRef}
       className="timeline-window"
       style={{ height: VIEW_PX }}
       onScroll={(e) => setTop(e.currentTarget.scrollTop)}
+      onFocus={(e) => {
+        const row = (e.target as HTMLElement).closest('li[data-seq]');
+        setFocused(row?.getAttribute('data-seq') ?? null);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
+      }}
       tabIndex={0}
       role="region"
       aria-label={`Event Timeline, ${total}건 (스크롤해서 보기)`}
     >
-      <ol
-        className="timeline virtual"
-        data-total={total}
-        style={{ height: total * ROW_PX, paddingTop: first * ROW_PX }}
-      >
-        {props.events.slice(first, last).map((event, i) => (
-          <Item
-            key={event.storeSequence}
-            event={event}
-            names={props.names}
-            position={{ index: first + i, total }}
-          />
-        ))}
+      <ol className="timeline virtual" data-total={total} style={{ height: total * ROW_PX }}>
+        {indexes.map((index) => {
+          const event = props.events[index]!;
+          return (
+            <Item
+              key={event.storeSequence}
+              event={event}
+              names={props.names}
+              position={{ index, total }}
+              style={{ top: index * ROW_PX }}
+            />
+          );
+        })}
       </ol>
     </div>
   );

@@ -15,6 +15,8 @@ export interface TimelineState {
 }
 
 export const RECENT = 200;
+/** Most events held even after loading older pages (TD-014: a long-open tab stays bounded). */
+export const MAX_KEEP = 50_000;
 
 export const emptyTimeline = (): TimelineState => ({ events: [], keep: RECENT, start: null });
 
@@ -36,7 +38,7 @@ export function fromRecentPage(page: EventView[], limit = RECENT): TimelineState
  */
 export function withLive(state: TimelineState, event: EventView): TimelineState {
   const expanded = state.keep > RECENT;
-  const keep = expanded ? state.keep + 1 : state.keep;
+  const keep = expanded ? Math.min(MAX_KEEP, state.keep + 1) : state.keep;
   const events = mergeEvents(state.events, [event], keep);
   if (events === state.events) return state;
   // The log was empty when the page opened: its first live event is the start of the log.
@@ -49,7 +51,7 @@ export function withLive(state: TimelineState, event: EventView): TimelineState 
  * requested cursor stays the oldest event until the page arrives (no hole can open).
  */
 export function expand(state: TimelineState): TimelineState {
-  const keep = Math.max(state.keep, state.events.length) + 1;
+  const keep = Math.min(MAX_KEEP, Math.max(state.keep, state.events.length) + 1);
   return keep === state.keep ? state : { ...state, keep };
 }
 
@@ -65,8 +67,11 @@ export function olderCursor(state: TimelineState): string | null {
 
 /** An older page (oldest → newest, as returned) appended below what is held. */
 export function withOlder(state: TimelineState, page: EventView[], limit = RECENT): TimelineState {
-  const keep = state.keep + page.length;
+  const keep = Math.min(MAX_KEEP, state.keep + page.length);
   const events = mergeEvents(state.events, page, keep);
-  const start = page.length < limit ? (events.at(-1)?.storeSequence ?? '') : state.start;
-  return { events, keep, start };
+  // The start is reached only if the short page's oldest event is still held (at MAX_KEEP the
+  // oldest events are trimmed again and stay reachable).
+  const oldest = events.at(-1)?.storeSequence ?? '';
+  const reached = page.length < limit && (page.length === 0 || page[0]!.storeSequence === oldest);
+  return { events, keep, start: reached ? oldest : state.start };
 }

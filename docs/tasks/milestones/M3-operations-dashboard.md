@@ -398,3 +398,21 @@
   - result: 측정값은 TD-013과 RES-005 §9. 세션 목록만 p50 269 ms / p95 461 ms이고 나머지는 수 ms~수십 ms라 인덱스는 추가하지 않음. Trace 화면의 세션 목록 다시 읽기를 1 s → 5 s 간격으로 늘림(Event가 올 때마다 전체 집계를 반복하지 않게). TD-013은 Low로 낮추고 Open 유지
   - 독립 리뷰(조건부 승인) 반영: 워밍업 분리·20회·nearest-rank p95·모든 호출 200 검사·main Agent 있는 세션만 선택 뒤 다시 측정, 긴 세션은 재지 않았다는 한계와 추론 표기
 
+### HQ-313 — 가상 Timeline 키보드 포커스·스크롤 위치·보관 상한 (TD-014)
+- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
+- Objective: 긴 Timeline에서 키보드 포커스를 잃지 않고, 실시간 Event가 보던 위치를 밀지 않고, 오래 열어 둔 탭의 메모리가 한없이 늘지 않게 한다.
+- Background: TD-014(HQ-308 리뷰)
+- Scope: 포커스가 있는 행은 창 밖이어도 렌더, 위에 추가될 때 scrollTop 보정, 보관 상한 `MAX_KEEP`(5만 건)
+- Out of Scope: 창 밖 행으로의 Tab 이동(TD-014 (1)로 남김)
+- Files Expected to Change: `apps/web/app/components/timeline.tsx`, `apps/web/app/globals.css`, `apps/web/lib/timeline.ts`(+테스트), `e2e/dashboard.spec.ts`, TD-014, 이 파일, backlog·current-status·changelog
+- Acceptance Criteria:
+  - [x] 포커스가 있는 행에서 멀리 스크롤해도 포커스가 그 링크에 남는다(E2E)
+  - [x] 중간까지 스크롤한 상태에서 실시간 Event가 와도 같은 행이 같은 위치에 있다(E2E, 1px 이내)
+  - [x] 보관 수가 5만 건을 넘지 않고, 잘린 과거는 다시 읽을 수 있다(단위 테스트)
+- Verification: 위험도 2 기준 + G5
+- Execution Log:
+  #### Run 2026-12-10-11
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result: 가상 행을 절대 위치로 바꿔(DOM 순서는 index 순) 보이는 범위 밖의 포커스 행도 함께 그린다. 첫 행의 번호를 기억해 새 Event가 위에 붙으면 그 수만큼 scrollTop을 더한다(맨 위를 보고 있을 때는 그대로 최신을 보여 줌). `MAX_KEEP` 5만 건: 상한에서 잘린 짧은 과거 페이지는 "시작에 닿음"으로 보지 않는다
+  - verification: 단위 테스트(상한), E2E(포커스 유지, 위치 고정 + HQ-308 회귀)
+

@@ -597,3 +597,44 @@ test('dashboard = API: every agent and connection state shown equals the Query A
     );
   }
 });
+
+test('long timeline: keyboard focus survives scrolling, new events do not move the view (HQ-313, TD-014)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  let sent = 0;
+  for (let seed = 1; sent <= 260; seed += 1) {
+    sent += await simulate(['--scenario', 'delegation', '--seed', String(seed)], connection);
+  }
+  await page.addInitScript({ content: "localStorage.setItem('agent-hq:developer-mode', 'on');" });
+  await page.goto('/');
+  await expect(page.getByText('실시간 수신 중')).toBeVisible();
+  const list = page.locator('ol.timeline');
+  const more = page.getByRole('button', { name: /이전 Event 200건 더 보기/ });
+  await more.click();
+  await expect(list).toHaveAttribute('data-total', String(sent));
+  const windowEl = page.locator('.timeline-window');
+
+  // Focus the first row's raw link, then scroll far away: the focused row stays rendered.
+  const firstLink = list.locator('li').first().locator('a.evidence');
+  await firstLink.focus();
+  const focusedSeq = await list.locator('li').first().getAttribute('data-seq');
+  await windowEl.evaluate((el) => {
+    (el as unknown as { scrollTop: number }).scrollTop = 100_000;
+  });
+  await expect(list.locator('li[aria-posinset="1"]')).toHaveCount(1);
+  await expect(list.locator(`li[data-seq="${focusedSeq}"] a.evidence`)).toBeFocused();
+
+  // Scrolled to the middle: new events on top keep the same rows where they were.
+  await windowEl.evaluate((el) => {
+    (el as unknown as { scrollTop: number }).scrollTop = 40 * 100;
+  });
+  const anchor = list.locator('li[aria-posinset="101"]');
+  const seq = await anchor.getAttribute('data-seq');
+  const before = (await list.locator(`li[data-seq="${seq}"]`).boundingBox())!.y;
+  const added = await simulate(['--scenario', 'single-agent', '--seed', '77'], connection);
+  await expect(list).toHaveAttribute('data-total', String(sent + added));
+  const after = (await list.locator(`li[data-seq="${seq}"]`).boundingBox())!.y;
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+});
