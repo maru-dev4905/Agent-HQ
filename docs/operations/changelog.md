@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-313 가상 Timeline 접근성 (PR)
+- [Changed] 포커스가 있는 행 유지, 실시간 Event가 와도 스크롤 위치 고정, 보관 상한 5만 건(닿으면 안내). 실시간 Event 병합 빠른 경로. TD-014는 (1)만 남음
+
 ## 2026-12-10 — HQ-312 Query 응답 시간 측정 (PR)
 - [Added] `e2e/measure/query.measure.ts`, RES-005 §9. [Changed] Trace의 세션 목록 다시 읽기 5 s 간격. TD-013 Low
 

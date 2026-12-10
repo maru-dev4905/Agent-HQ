@@ -347,10 +347,18 @@ button.link {
 /* Virtual timeline (HQ-308): fixed-height rows, two lines, scrolled inside a window. */
 .timeline-window {
   overflow-y: auto;
+  /* Scroll position is kept by the list itself (HQ-313); no second browser correction. */
+  overflow-anchor: none;
   border: 1px solid var(--line);
 }
 .timeline.virtual {
+  position: relative;
   box-sizing: border-box;
+}
+.timeline.virtual > li {
+  position: absolute;
+  left: 0;
+  right: 0;
 }
 .timeline.virtual li {
   /* 19 + 19 + 1 (border) + 1 (padding) = 40 px: both lines fit, no row gap. */

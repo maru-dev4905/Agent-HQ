@@ -31,6 +31,16 @@ export function mergeEvents(
   incoming: EventView[],
   limit: number,
 ): EventView[] {
+  // Fast path for the live stream: one event newer than everything held goes on top
+  // (no set, no sort — the list can hold up to MAX_KEEP events).
+  const only = incoming.length === 1 ? incoming[0]! : undefined;
+  const newest = current[0];
+  if (
+    only !== undefined &&
+    (newest === undefined || BigInt(only.storeSequence) > BigInt(newest.storeSequence))
+  ) {
+    return [only, ...current].slice(0, limit);
+  }
   const seen = new Set(current.map((e) => e.storeSequence));
   const added = incoming.filter((e) => {
     if (seen.has(e.storeSequence)) return false;

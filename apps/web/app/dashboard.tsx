@@ -9,7 +9,7 @@ import { TIMELINE_LIMIT, useWorkspace } from './workspace';
 
 /** Operations overview (HQ-304): summary, agents, connections and the live timeline. */
 export function Dashboard() {
-  const { models, loadError, events, stream, now, hasOlder, loadingOlder, loadOlder } =
+  const { models, loadError, events, stream, now, hasOlder, olderCapped, loadingOlder, loadOlder } =
     useWorkspace();
   const live = stream === 'live';
   const notLive = !live && models !== null && (
@@ -61,6 +61,12 @@ export function Dashboard() {
           최근 {TIMELINE_LIMIT}건부터 보여 주고 새 Event를 이어 받습니다. 지금 {events.length}건.
         </p>
         <EventTimeline events={events} agents={models?.agents.agents ?? []} />
+        {olderCapped && (
+          <p className="sub">
+            이 화면에 보관하는 Event 수의 상한({events.length}건)에 닿아 더 오래된 Event는 불러오지
+            않습니다. 세션별 Event는 Trace에서 볼 수 있습니다.
+          </p>
+        )}
         {hasOlder && (
           <button type="button" onClick={loadOlder} disabled={loadingOlder}>
             {loadingOlder ? '불러오는 중…' : `이전 Event ${TIMELINE_LIMIT}건 더 보기`}
