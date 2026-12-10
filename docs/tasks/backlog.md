@@ -75,6 +75,7 @@ M2 Done (2026-12-09, HQ-211 PR #26). 종료 조건 점검은 M2 파일 머리말
 | HQ-308 | 긴 목록과 최근 N건 로드 (TD-010) | Done | 2 | HQ-302, HQ-307 |
 | HQ-309 | Dashboard = API 일치 검증과 M3 종료 점검 | In Review | 2 | HQ-304~HQ-308 |
 | HQ-310 | RES-004 3D 기술 조사와 OQ-6 ADR (Proposed) | Backlog | 1 | HQ-300 |
+| HQ-311 | 실제 Claude Code 세션으로 M3 화면 확인 | Backlog (사용자 결정 대기) | 1 | HQ-309 |
 
 ## M4 이후 (개요)
 [roadmap](../foundation/roadmap.md)과 명세서 roadmap §7~§9를 본다. M4(3D Office)는 HQ-310의 ADR이 승인된 뒤 Task를 나눈다.

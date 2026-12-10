@@ -321,19 +321,20 @@
 ### HQ-309 — Dashboard = API 일치 검증과 M3 종료 점검
 - Status: In Review (2026-12-10) · Risk: 2 · Role: QA → Reviewer
 - Objective: 종료 조건 (1)~(5)를 자동 테스트(E2E)와 실제 세션으로 확인한다.
-- Scope: E2E에서 각 화면의 상태가 같은 시점 Query API 응답과 같은지 비교, 끊김·누락 시나리오, 실제 Claude Code 세션 1회
+- Scope: E2E에서 각 화면의 상태가 같은 시점 Query API 응답과 같은지 비교, 끊김·누락 시나리오 (실제 Claude Code 세션 1회는 HQ-311로 분리, 2026-12-10)
 - Out of Scope: 새 기능
 - Interfaces: 없음
 - Dependencies: HQ-304~HQ-308
 - Files Expected to Change: `e2e/**`, 이 파일, `docs/research/RES-002-claude-code-signals.md`(실세션 기록)
 - Acceptance Criteria:
-  - [x] 종료 조건마다 근거(테스트·관찰)가 기록된다 (실제 세션 1회는 사용자 결정 대기, 아래)
+  - [x] 종료 조건마다 근거(테스트·관찰)가 기록된다 (실세션은 HQ-311)
 - Verification: 위험도 2 기준 + G5
 - Risks: 실세션은 HQ-211과 같은 방식(scratch 프로젝트, 합성 프롬프트)
 - Execution Log:
   #### Run 2026-12-10-8
   - agent_id: claude-code:main (QA) · status: In Review
-  - 새 E2E 2개: 열린 Agent 페이지가 새로 고침 없이 새 Event를 따라감(종료 조건 1), 끊김·누락이 정리된 한 시점에 Roster의 모든 Agent 상태·Connection 상태·Agent 상세 상태가 Query API와 같음(종료 조건 5)
+  - 새 E2E 2개: 열린 Agent 페이지가 새로 고침 없이(같은 문서 표식 유지) 새 Event를 따라감(종료 조건 1). Connection 2개(heartbeat 없음 → 등록됨·유휴 Agent, 끊김·누락 → 알 수 없음)로 끊김·누락이 정리된 뒤 API 응답이 연속 두 번 같아진 스냅샷에 Roster의 모든 Agent 상태·Connection 상태·상태 종류별 Agent 상세가 수렴함(종료 조건 5)
+  - 독립 리뷰(조건부 승인) 반영: HQ-211이 Dashboard를 확인했다는 잘못된 문장 수정, 비교가 `unknown` 하나에 그치던 테스트를 Connection 2개로, 고정 대기 대신 안정된 스냅샷, 앞 상태 양성 단언, 실세션을 HQ-311로 분리
   - 종료 조건별 근거(모두 `e2e/dashboard.spec.ts`, 전체 15/15 통과, `caffeinate -is`):
 
     | 종료 조건 | 근거 |
@@ -344,8 +345,20 @@
     | (4) 이벤트 누락 구간 표현 | Timeline의 ⚠ gap(HQ-111), Trace에서 구멍 위치에 한 번(HQ-306) |
     | (5) Dashboard와 API 상태 일치 | Overview 숫자 = API(HQ-304), Tool 호출 상태 = API(HQ-305), 모든 Agent·Connection 상태 = API(HQ-309) |
 
-  - 실제 Claude Code 세션 1회: **실행하지 않음.** M2의 실제 세션 관찰(HQ-211)은 아직 사용자 사후 확인을 기다리고 있다. 또 실세션은 사용자의 Claude Code 사용량을 쓴다. 그래서 다시 실행할지는 사용자 결정으로 남긴다(current-status §3). M2 실세션(HQ-211)에서 Bridge → HQ 경로와 Dashboard v0 표시는 이미 확인했다. M3 화면은 같은 Query API·SSE를 쓴다
-  - 그래서 M3는 이 Task의 머지 뒤에도 **In Progress**로 둔다. 사용자가 실세션 생략을 받아들이거나 실세션을 마치면 Done으로 바꾼다
+  - 실제 Claude Code 세션 1회: **실행하지 않음.** M2의 실제 세션 관찰(HQ-211)은 아직 사용자 사후 확인을 기다리고 있다. 또 실세션은 사용자의 Claude Code 사용량을 쓴다. 그래서 다시 실행할지는 사용자 결정으로 남긴다(current-status §3). M2 실세션(HQ-211)에서는 Bridge → Ingestion → Query API 경로까지 확인했고, Dashboard 화면은 실세션으로 열지 않았다(RES-002 §9). 그래서 실세션 데이터가 M3 화면에 그려지는 것은 아직 확인하지 않았다. 이 항목은 HQ-311로 분리했다
+  - 그래서 M3는 이 Task의 머지 뒤에도 **In Progress**로 둔다. HQ-311(실세션)을 마치거나 사용자가 생략을 받아들이면 Done으로 바꾼다
+
+### HQ-311 — 실제 Claude Code 세션으로 M3 화면 확인
+- Status: Backlog (사용자 결정 대기) · Risk: 1 · Role: QA
+- Objective: 실제 Claude Code 세션의 Event가 M3 화면(Overview·Agent 상세·Trace·원본 Event)에 그려지는 것을 한 번 확인한다.
+- Background: HQ-309에서 분리. HQ-211은 Query API까지만 확인했고 Dashboard는 열지 않았다(RES-002 §9)
+- Scope: HQ-211과 같은 방식(scratch 프로젝트, 합성 프롬프트), 화면 확인 기록
+- Out of Scope: 새 기능
+- Dependencies: HQ-309, 사용자 결정(current-status §3 5번: 실행 여부. 사용자의 Claude Code 사용량을 씀)
+- Files Expected to Change: `docs/research/RES-002-claude-code-signals.md`, 이 파일
+- Acceptance Criteria:
+  - [ ] 실세션의 Agent·Tool 호출·Trace·원본 Event가 화면에 보이고 Query API와 같다는 기록이 남는다
+- Verification: 위험도 1 기준
 
 ### HQ-310 — RES-004 3D 기술 조사와 OQ-6 ADR (Proposed)
 - Status: Backlog · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
