@@ -145,13 +145,13 @@
 
 
 ### TD-013 — 세션 목록이 호출마다 워크스페이스의 세션 Event 전체를 집계한다
-- Status / Priority: Open / Medium
+- Status / Priority: Open / Low (2026-12-10 측정 뒤 낮춤)
 - Description: `GET …/sessions`(HQ-302)는 호출마다 워크스페이스의 모든 세션 Event를 읽고 집계한 뒤 `LIMIT`을 적용한다. payload는 gap 범위 두 값만 꺼내도록 줄였다. 세션 필터 Event 페이지는 `(connection_id, external_session_id, sequence)` 인덱스만 있어 `store_sequence` 정렬을 따로 한다. HQ-302 Scope의 "세션 집계용 인덱스"는 측정 없이 추가하지 않았다.
-- Impact: 10만 건 규모에서 세션 목록·세션 필터 응답이 느려질 수 있다(측정 안 함).
-- Proposed Solution: HQ-308 성능 측정에서 판단한다. 후보: `(connection_id, external_session_id, store_sequence)` 인덱스, 세션 요약 Projection 테이블.
+- Impact: 측정(2026-12-10, HQ-312, 10만 건, 워밍업 뒤 20회, [RES-005 §9](../research/RES-005-load-measurement.md#9-m3-query-api-응답-시간-hq-312-td-013-2026-12-10)): 세션 목록 p50 269 ms / p95 461 ms. 세션 필터 Event 페이지(`before=head` p50 10 ms, `after=0` p50 2 ms), 세션·Agent Tool 호출(p50 1 ms), Agent 목록·상세(p50 8·4 ms)는 빠르다. 시뮬레이터 세션은 작아서(측정 세션 15건) 긴 세션의 `store_sequence` 정렬 비용은 재지 않았다. 그래서 작은 세션 기준으로는 인덱스를 추가하지 않는다. Trace 화면은 세션 목록을 Event가 계속 와도 5 s에 한 번만 다시 읽는다.
+- Proposed Solution: 세션 목록 시간은 로그 크기에 비례해 늘 것으로 본다(추론, 10만 건에서 p50 0.27 s만 측정). 느려지면 세션 요약 Projection 테이블(세션마다 첫·마지막 시각, Event 수, gap 범위)을 둔다. 긴 세션이 생기면(실세션) 세션 필터 페이지를 다시 재고 `(connection_id, external_session_id, store_sequence)` 인덱스를 판단한다. 측정 도구: `e2e/measure/query.measure.ts`.
 - Verification Method: 10만 건 seed에서 세션 목록·세션 필터 응답 시간 측정(NFR).
 - Related Tasks: HQ-302, HQ-308
-- Created / Updated: 2026-12-10
+- Created / Updated: 2026-12-10 / 2026-12-10 (HQ-312 측정)
 
 ### TD-014 — 가상 Timeline의 키보드 접근·스크롤 위치 한계
 - Status / Priority: Open / Low

@@ -4,6 +4,9 @@
 > 관리 책임: Documenter. 최신 항목이 위.
 > 형식: `## YYYY-MM-DD` 아래 `- [Added|Changed|Deprecated|Removed|Fixed|Security] 내용 (Task/ADR ID)`
 
+## 2026-12-10 — HQ-312 Query 응답 시간 측정 (PR)
+- [Added] `e2e/measure/query.measure.ts`, RES-005 §9. [Changed] Trace의 세션 목록 다시 읽기 5 s 간격. TD-013 Low
+
 ## 2026-12-10 — HQ-310 RES-004·ADR-0008 (PR)
 - [Added] RES-004 3D 기술 조사(Concluded), ADR-0008 Proposed(관찰 전용 3D 뷰, three + React Three Fiber)
 
