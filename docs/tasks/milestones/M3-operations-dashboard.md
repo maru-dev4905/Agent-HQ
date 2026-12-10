@@ -319,7 +319,7 @@
   - verification: 단위 테스트(페이지 이어 읽기 빠짐·중복 없음, 짧은 첫 페이지, 창 밖으로 밀린 Event 다시 읽기, 읽은 기록 유지, 1만 건 렌더 행 수 < 40), E2E 13/13(새 1개: 최근 200건 → 이전 더 보기로 전체 → 실시간 이어 받기), 첫 표시 0.15~0.39 s(변경 전 3.8~16.3 s), `pnpm verify`(363)
 
 ### HQ-309 — Dashboard = API 일치 검증과 M3 종료 점검
-- Status: In Review (2026-12-10) · Risk: 2 · Role: QA → Reviewer
+- Status: Done (2026-12-10, PR #36) · Risk: 2 · Role: QA → Reviewer
 - Objective: 종료 조건 (1)~(5)를 자동 테스트(E2E)와 실제 세션으로 확인한다.
 - Scope: E2E에서 각 화면의 상태가 같은 시점 Query API 응답과 같은지 비교, 끊김·누락 시나리오 (실제 Claude Code 세션 1회는 HQ-311로 분리, 2026-12-10)
 - Out of Scope: 새 기능
@@ -332,7 +332,7 @@
 - Risks: 실세션은 HQ-211과 같은 방식(scratch 프로젝트, 합성 프롬프트)
 - Execution Log:
   #### Run 2026-12-10-8
-  - agent_id: claude-code:main (QA) · status: In Review
+  - agent_id: claude-code:main (QA) · status: succeeded
   - 새 E2E 2개: 열린 Agent 페이지가 새로 고침 없이(같은 문서 표식 유지) 새 Event를 따라감(종료 조건 1). Connection 2개(heartbeat 없음 → 등록됨·유휴 Agent, 끊김·누락 → 알 수 없음)로 끊김·누락이 정리된 뒤 API 응답이 연속 두 번 같아진 스냅샷에 Roster의 모든 Agent 상태·Connection 상태·상태 종류별 Agent 상세가 수렴함(종료 조건 5)
   - 독립 리뷰(조건부 승인) 반영: HQ-211이 Dashboard를 확인했다는 잘못된 문장 수정, 비교가 `unknown` 하나에 그치던 테스트를 Connection 2개로, 고정 대기 대신 안정된 스냅샷, 앞 상태 양성 단언, 실세션을 HQ-311로 분리
   - 종료 조건별 근거(모두 `e2e/dashboard.spec.ts`, 전체 15/15 통과, `caffeinate -is`):
@@ -361,7 +361,7 @@
 - Verification: 위험도 1 기준
 
 ### HQ-310 — RES-004 3D 기술 조사와 OQ-6 ADR (Proposed)
-- Status: Backlog · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
+- Status: In Review (2026-12-10) · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
 - Objective: M4 착수 전에 3D 기술 후보·목표 성능·대체 화면을 조사하고, MVP 3D 최소 범위(장식 vs 조작 인터페이스)를 ADR로 제안한다.
 - Background: RES-004, OQ-6, ui-ux §3·§7·§8, 명세서 Phase 4
 - Scope: 후보 비교(라이선스·번들 크기·접근성·Next.js 통합), 성능 목표(이벤트 폭주 시 렌더링이 수집을 방해하지 않음), ADR-0008(Proposed)
@@ -370,7 +370,13 @@
 - Dependencies: HQ-300
 - Files Expected to Change: `docs/research/RES-004-*.md`, `docs/research/README.md`, `docs/decisions/ADR-0008-*.md`, `docs/decisions/README.md`
 - Acceptance Criteria:
-  - [ ] 후보마다 근거(공식 문서·버전·라이선스)가 있다
-  - [ ] ADR-0008이 Proposed로 작성되고 사용자 결정 항목이 정리된다
+  - [x] 후보마다 근거(공식 문서·버전·라이선스)가 있다
+  - [x] ADR-0008이 Proposed로 작성되고 사용자 결정 항목이 정리된다
 - Verification: 위험도 1 기준
 - Risks: Accepted는 사용자 승인. M4 Task는 그 뒤에 나눈다
+- Execution Log:
+  #### Run 2026-12-10-9
+  - agent_id: claude-code:main (Researcher → Architect) · status: In Review
+  - result: [RES-004](../../research/RES-004-3d-office.md)(후보 5개: 버전·게시일·라이선스는 npm 레지스트리, 기능은 R3F 공식 문서), [ADR-0008](../../decisions/ADR-0008-mvp-3d-office-scope.md) Proposed(범위 A 관찰 전용, three + R3F, 사용자 결정 4개). 새 의존성 설치 없음
+  - Unknown으로 남긴 것: 실제 번들 크기, WebGPURenderer 대체 동작(공식 매뉴얼 404), Babylon tree-shaking 효과
+
