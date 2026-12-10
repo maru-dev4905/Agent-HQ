@@ -2,7 +2,7 @@
 
 > 목표: 실제 Event를 이해할 수 있는 UI로 표현한다. Dashboard v0(HQ-109)을 Overview·Agent 상세·Tool 활동·Trace·원본 Event로 넓힌다.
 > 종료 조건 (명세서 Phase 3): (1) Event 발생 후 UI 상태 반영 (2) Agent 상태와 원본 Event 추적 가능 (3) 연결 끊김 표현 (4) 이벤트 누락 구간 표현 (5) Dashboard와 API 상태 일치
-> 상태: In Progress (2026-12-09 계획 작성, HQ-300). 2026-12-10: HQ-301~310·312 Done. 남은 것: HQ-311(실세션, 사용자 결정), ADR-0008 결정(M4 전제)
+> 상태: In Progress (2026-12-09 계획 작성, HQ-300). 2026-12-10: HQ-301~310·312·313 Done. 남은 것: HQ-311(실세션, 사용자 결정), ADR-0008 결정(M4 전제)
 > 입력: [ui-ux](../../foundation/ui-ux.md) §4·§7·§8, [architecture](../../foundation/architecture.md) N6·N7·N7a, [domain-model](../../foundation/domain-model.md) N4·N5, TD-010(Timeline 전체 replay), TD-012(SIGKILL 세션), M2 결과([RES-002 §9](../../research/RES-002-claude-code-signals.md))
 > 각 Task의 Verification은 [quality-gates §3](../../engineering/quality-gates.md#3-위험도별-필수-gate)을 따른다. 리뷰는 로컬 독립 리뷰이며, CodeRabbit은 쓰지 않는다(2026-12-09).
 > 승인 공통: migration 적용·Docker·새 의존성은 CLAUDE.md §6 대상이다. 2026-12-09부터는 사용자 자율 진행 승인 범위 안에서 진행하고 Task 기록에 남긴다.
@@ -399,7 +399,7 @@
   - 독립 리뷰(조건부 승인) 반영: 워밍업 분리·20회·nearest-rank p95·모든 호출 200 검사·main Agent 있는 세션만 선택 뒤 다시 측정, 긴 세션은 재지 않았다는 한계와 추론 표기
 
 ### HQ-313 — 가상 Timeline 키보드 포커스·스크롤 위치·보관 상한 (TD-014)
-- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #40) · Risk: 2 · Role: Worker → Reviewer
 - Objective: 긴 Timeline에서 키보드 포커스를 잃지 않고, 실시간 Event가 보던 위치를 밀지 않고, 오래 열어 둔 탭의 메모리가 한없이 늘지 않게 한다.
 - Background: TD-014(HQ-308 리뷰)
 - Scope: 포커스가 있는 행은 창 밖이어도 렌더, 위에 추가될 때 scrollTop 보정, 보관 상한 `MAX_KEEP`(5만 건)
@@ -412,7 +412,7 @@
 - Verification: 위험도 2 기준 + G5
 - Execution Log:
   #### Run 2026-12-10-11
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result: 가상 행을 절대 위치로 바꿔(DOM 순서는 index 순) 보이는 범위 밖의 포커스 행도 함께 그린다. 첫 행의 번호를 기억해 새 Event가 위에 붙으면 그 수만큼 scrollTop을 더한다(맨 위를 보고 있을 때는 그대로 최신을 보여 줌). `MAX_KEEP` 5만 건: 상한에서는 과거를 더 읽지 않고 안내한다. 잘린 짧은 과거 페이지는 "시작에 닿음"으로 보지 않는다
   - 독립 리뷰(조건부 승인) 반영: 상한에서 "이전 더 보기"가 아무것도 못 하는 버튼이 되던 문제 → 상한이면 버튼 대신 안내 문장, 브라우저 스크롤 앵커링 끔(`overflow-anchor: none`), 위에 추가가 없으면 앵커 탐색 생략, 실시간 Event 한 건은 정렬 없이 맨 위에 붙이는 빠른 경로(`mergeEvents`)
   - verification: 단위 테스트(상한·안내 조건), E2E(포커스 유지, 위치 고정 + HQ-308 회귀)
