@@ -26,7 +26,7 @@
 | RES-001 | 기술 스택 검증 (ADR-0003 근거) | M0 | High | Concluded |
 | RES-002 | Claude Code 이벤트 수집 방식 | M1 중 (M2 전) | High | Concluded → [상세](RES-002-claude-code-signals.md) |
 | RES-003 | MCP 도구 흐름 관찰 방식 | M2 | Medium | Open |
-| RES-004 | 3D Office 기술과 목표 수준 | M3 | Medium | Open |
+| RES-004 | 3D Office 기술과 목표 수준 | M3 | Medium | Concluded → [상세](RES-004-3d-office.md) |
 | RES-005 | 저장소·실시간 처리 부하 | M1 | Medium | Concluded → [상세](RES-005-load-measurement.md) |
 | RES-006 | 기존 Agent 관찰·오케스트레이션 도구 조사 | M0~M1 | High | Open |
 | RES-007 | 기획 명세서(ChatGPT, v0.1.0) 검토 | M0 | High | Concluded → [상세](RES-007-chatgpt-spec-review.md) |
@@ -77,13 +77,14 @@
 - Created / Updated: 2026-11-22
 
 ### RES-004 — 3D Office 기술과 목표 수준
-- Status / Priority: Open / Medium
+- Status / Priority: Concluded / Medium
 - Description: 3D 엔진/라이브러리 후보, 에셋 전략, 성능 목표, 접근성 대체 뷰. OQ-6(장식 vs 조작 인터페이스) 결정 입력.
 - Impact: M4 범위·일정, Frontend 스택 (ADR-0003 Revisit 조건).
 - Proposed Solution: 후보 비교 + 프로토타입 (M3 중).
 - Verification Method: M4 범위 ADR.
 - Related Tasks: M4
 - Created / Updated: 2026-11-22
+- Result: three + @react-three/fiber(MIT), 범위는 관찰 전용 3D 뷰(조작 없음) 제안. 결정은 [ADR-0008](../decisions/ADR-0008-mvp-3d-office-scope.md) (Proposed). 상세: [RES-004](RES-004-3d-office.md) (2026-12-10, HQ-310)
 
 ### RES-005 — 저장소·실시간 처리 부하
 - Status / Priority: Open / Medium
