@@ -292,7 +292,7 @@
   - verification: 단위 테스트(근거 Event 선택, span별 근거, `EventDetail` XSS), E2E 12개 중 11 통과 + 실패 1(HQ-111 disconnect)은 Mac 잠자기 중 발생(ISS-004), 반복 실행 3회 통과. HQ-307 E2E(꺼진 기본값 → 켜기 → Agent 상태·Trace span에서 원본 → 새로 고침 유지 → 끄면 숨김) 3회 통과
 
 ### HQ-308 — 긴 목록과 최근 N건 로드 (TD-010)
-- Status: In Review (2026-12-10) · Risk: 2 · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #35) · Risk: 2 · Role: Worker → Reviewer
 - Objective: 로그가 커져도 Dashboard 첫 표시가 빠르고 긴 목록이 끊기지 않는다.
 - Background: TD-010, ui-ux §8(Virtualization)
 - Scope: Timeline이 `before`로 최근 N건만 받고 `headCursor`부터 SSE를 연다, "이전 더 보기", 목록 가상화(새 의존성 없이 보이는 범위만 렌더링), 10만 건 로그는 시뮬레이터 부하 모드(`generateLoad`, HQ-112)로 만든다
@@ -308,7 +308,7 @@
 - Risks: 가상화는 새 의존성 없이 직접 구현한다. 접근성(스크린리더 순서)을 확인한다
 - Execution Log:
   #### Run 2026-12-10-7
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result:
     - `lib/timeline.ts`: 첫 페이지(`before=head`, 200건) → `headCursor`부터 SSE(`WorkspaceStream.restart`), "이전 더 보기"는 가진 것 중 가장 오래된 번호로 `before`. 짧은 페이지면 시작에 닿은 것. 기본 창은 200건이고, 사용자가 과거를 읽은 뒤에는 그 기록을 유지하며 실시간 Event만큼 늘어난다
     - 첫 페이지를 못 읽으면 1·2·4…30 s 간격으로 다시 시도한다(그동안 "다시 연결하는 중")
@@ -319,17 +319,46 @@
   - verification: 단위 테스트(페이지 이어 읽기 빠짐·중복 없음, 짧은 첫 페이지, 창 밖으로 밀린 Event 다시 읽기, 읽은 기록 유지, 1만 건 렌더 행 수 < 40), E2E 13/13(새 1개: 최근 200건 → 이전 더 보기로 전체 → 실시간 이어 받기), 첫 표시 0.15~0.39 s(변경 전 3.8~16.3 s), `pnpm verify`(363)
 
 ### HQ-309 — Dashboard = API 일치 검증과 M3 종료 점검
-- Status: Backlog · Risk: 2 · Role: QA → Reviewer
+- Status: In Review (2026-12-10) · Risk: 2 · Role: QA → Reviewer
 - Objective: 종료 조건 (1)~(5)를 자동 테스트(E2E)와 실제 세션으로 확인한다.
-- Scope: E2E에서 각 화면의 상태가 같은 시점 Query API 응답과 같은지 비교, 끊김·누락 시나리오, 실제 Claude Code 세션 1회
+- Scope: E2E에서 각 화면의 상태가 같은 시점 Query API 응답과 같은지 비교, 끊김·누락 시나리오 (실제 Claude Code 세션 1회는 HQ-311로 분리, 2026-12-10)
 - Out of Scope: 새 기능
 - Interfaces: 없음
 - Dependencies: HQ-304~HQ-308
 - Files Expected to Change: `e2e/**`, 이 파일, `docs/research/RES-002-claude-code-signals.md`(실세션 기록)
 - Acceptance Criteria:
-  - [ ] 종료 조건마다 근거(테스트·관찰)가 기록된다
+  - [x] 종료 조건마다 근거(테스트·관찰)가 기록된다 (실세션은 HQ-311)
 - Verification: 위험도 2 기준 + G5
 - Risks: 실세션은 HQ-211과 같은 방식(scratch 프로젝트, 합성 프롬프트)
+- Execution Log:
+  #### Run 2026-12-10-8
+  - agent_id: claude-code:main (QA) · status: In Review
+  - 새 E2E 2개: 열린 Agent 페이지가 새로 고침 없이(같은 문서 표식 유지) 새 Event를 따라감(종료 조건 1). Connection 2개(heartbeat 없음 → 등록됨·유휴 Agent, 끊김·누락 → 알 수 없음)로 끊김·누락이 정리된 뒤 API 응답이 연속 두 번 같아진 스냅샷에 Roster의 모든 Agent 상태·Connection 상태·상태 종류별 Agent 상세가 수렴함(종료 조건 5)
+  - 독립 리뷰(조건부 승인) 반영: HQ-211이 Dashboard를 확인했다는 잘못된 문장 수정, 비교가 `unknown` 하나에 그치던 테스트를 Connection 2개로, 고정 대기 대신 안정된 스냅샷, 앞 상태 양성 단언, 실세션을 HQ-311로 분리
+  - 종료 조건별 근거(모두 `e2e/dashboard.spec.ts`, 전체 15/15 통과, `caffeinate -is`):
+
+    | 종료 조건 | 근거 |
+    |---|---|
+    | (1) Event 발생 후 UI 반영 | 화면을 연 뒤 보낸 Event가 실시간으로 보임(delegation, HQ-111), 열린 Agent 페이지가 따라감(HQ-309), 과거를 읽은 뒤에도 실시간 이어 받기(HQ-308) |
+    | (2) Agent 상태 → 원본 Event 추적 | Developer Mode에서 Agent 현재 상태·Trace span → 저장된 원본 Event(HQ-307) |
+    | (3) 연결 끊김 표현 | Connection "끊김"·Agent "알 수 없음 / 연결이 끊긴 뒤 소식이 없음"(HQ-111), Agent 상세의 사유 문장(HQ-305) |
+    | (4) 이벤트 누락 구간 표현 | Timeline의 ⚠ gap(HQ-111), Trace에서 구멍 위치에 한 번(HQ-306) |
+    | (5) Dashboard와 API 상태 일치 | Overview 숫자 = API(HQ-304), Tool 호출 상태 = API(HQ-305), 모든 Agent·Connection 상태 = API(HQ-309) |
+
+  - 실제 Claude Code 세션 1회: **실행하지 않음.** M2의 실제 세션 관찰(HQ-211)은 아직 사용자 사후 확인을 기다리고 있다. 또 실세션은 사용자의 Claude Code 사용량을 쓴다. 그래서 다시 실행할지는 사용자 결정으로 남긴다(current-status §3). M2 실세션(HQ-211)에서는 Bridge → Ingestion → Query API 경로까지 확인했고, Dashboard 화면은 실세션으로 열지 않았다(RES-002 §9). 그래서 실세션 데이터가 M3 화면에 그려지는 것은 아직 확인하지 않았다. 이 항목은 HQ-311로 분리했다
+  - 그래서 M3는 이 Task의 머지 뒤에도 **In Progress**로 둔다. HQ-311(실세션)을 마치거나 사용자가 생략을 받아들이면 Done으로 바꾼다
+
+### HQ-311 — 실제 Claude Code 세션으로 M3 화면 확인
+- Status: Backlog (사용자 결정 대기) · Risk: 1 · Role: QA
+- Objective: 실제 Claude Code 세션의 Event가 M3 화면(Overview·Agent 상세·Trace·원본 Event)에 그려지는 것을 한 번 확인한다.
+- Background: HQ-309에서 분리. HQ-211은 Query API까지만 확인했고 Dashboard는 열지 않았다(RES-002 §9)
+- Scope: HQ-211과 같은 방식(scratch 프로젝트, 합성 프롬프트), 화면 확인 기록
+- Out of Scope: 새 기능
+- Dependencies: HQ-309, 사용자 결정(current-status §3 5번: 실행 여부. 사용자의 Claude Code 사용량을 씀)
+- Files Expected to Change: `docs/research/RES-002-claude-code-signals.md`, 이 파일
+- Acceptance Criteria:
+  - [ ] 실세션의 Agent·Tool 호출·Trace·원본 Event가 화면에 보이고 Query API와 같다는 기록이 남는다
+- Verification: 위험도 1 기준
 
 ### HQ-310 — RES-004 3D 기술 조사와 OQ-6 ADR (Proposed)
 - Status: Backlog · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect

@@ -480,3 +480,120 @@ test('long log: recent events first, older ones on demand, then live, with nothi
   const added = await simulate(['--scenario', 'single-agent', '--seed', '99'], connection);
   await expect(list).toHaveAttribute('data-total', String(sent + added));
 });
+
+const AGENT_LABEL: Record<string, string> = {
+  connected: '연결됨',
+  working: '작업 중',
+  waiting: '대기',
+  idle: '유휴',
+  failed: '실패',
+  disconnected: '연결 해제',
+  unknown: '알 수 없음',
+};
+
+test('live: an open agent page follows new events without reloading (HQ-309, exit 1)', async ({
+  page,
+}) => {
+  const api = await startApi();
+  const connection = await api.register();
+  await openDashboard(page);
+  const scenario = ['--scenario', 'single-agent', '--seed', '5'];
+  // First part of the run: the agent is mid-work.
+  await simulate([...scenario, '--cut-after', '4'], connection);
+  await agentRow(page, 'main').getByRole('link', { name: 'main' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'main' })).toBeVisible();
+  const state = page.locator('[data-agent-state]');
+  await expect(state).toContainText('작업 중');
+  await expect(page.getByText('관찰된 Tool 호출이 없습니다.')).toBeVisible();
+  // Marks this document: it must still be the same one at the end (no reload).
+  await page.evaluate('window.__hq309 = 1');
+
+  // The rest of the run arrives while the page stays open (the first part is deduplicated).
+  await simulate(scenario, connection);
+  await expect(state).toContainText('유휴');
+  const id = decodeURIComponent(page.url().split('/agents/')[1] ?? '');
+  const { toolCalls } = (await (
+    await page.request.get(`${API_PATH}/tool-calls?agentInstanceId=${encodeURIComponent(id)}`)
+  ).json()) as { toolCalls: unknown[] };
+  expect(toolCalls.length).toBeGreaterThan(0);
+  await expect(page.locator('[data-tool-call]')).toHaveCount(toolCalls.length);
+  expect(await page.evaluate('window.__hq309')).toBe(1);
+});
+
+test('dashboard = API: every agent and connection state shown equals the Query API (HQ-309, exit 5)', async ({
+  page,
+}) => {
+  const api = await startApi({
+    HEARTBEAT_DEGRADED_MS: '1000',
+    HEARTBEAT_DISCONNECTED_MS: '2000',
+    HEALTH_CHECK_INTERVAL_MS: '500',
+    GAP_GRACE_MS: '1000',
+    GAP_CHECK_INTERVAL_MS: '500',
+  });
+  // Two connections, so several states are compared: A never sends a heartbeat (pending) and
+  // its run completes (idle agents); B loses events and its bridge dies (gap, unknown).
+  const quiet = await api.register();
+  const dying = await api.register();
+  await openDashboard(page);
+  await simulate(['--scenario', 'delegation', '--seed', '3'], quiet);
+  const scenario = ['--scenario', 'failure-gap', '--seed', '4'];
+  const total = await scenarioLength(scenario);
+  await simulate([...scenario, '--cut-after', String(total - 1)], dying);
+  await api.heartbeat(dying);
+  await expect(connectionSection(page)).toContainText('⏏ 끊김', { timeout: 15_000 });
+  await expect(timelineItems(page).filter({ hasText: 'event.gap.detected' }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // Snapshot once the API has settled (two equal reads in a row); the page must converge to it.
+  type Agents = { agents: { agentInstanceId: string; observedStatus: string }[] };
+  type Connections = { connections: { status: string }[] };
+  const read = async () =>
+    JSON.stringify([
+      await (await page.request.get(`${API_PATH}/agents`)).json(),
+      await (await page.request.get(`${API_PATH}/connections`)).json(),
+    ]);
+  let previous = '';
+  await expect
+    .poll(async () => {
+      const current = await read();
+      const settled = current === previous;
+      previous = current;
+      return settled;
+    })
+    .toBe(true);
+  const [{ agents }, { connections }] = JSON.parse(previous) as [Agents, Connections];
+  expect(new Set(agents.map((a) => a.observedStatus)).size).toBeGreaterThanOrEqual(2);
+  expect(connections.map((c) => c.status).sort()).toEqual(['disconnected', 'pending']);
+
+  const rows = agentRows(page);
+  await expect(rows).toHaveCount(agents.length);
+  for (const agent of agents) {
+    const row = rows.filter({
+      has: page.locator(`a[href="/agents/${encodeURIComponent(agent.agentInstanceId)}"]`),
+    });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('td').nth(1)).toContainText(
+      AGENT_LABEL[agent.observedStatus] ?? agent.observedStatus,
+    );
+  }
+  const CONNECTION_LABEL: Record<string, string> = {
+    pending: '등록됨(heartbeat 전)',
+    disconnected: '끊김',
+  };
+  for (const c of connections) {
+    await expect(connectionSection(page)).toContainText(CONNECTION_LABEL[c.status] ?? c.status);
+  }
+
+  // Agent pages show the same state as the agent detail API, for each kind of state.
+  for (const status of new Set(agents.map((a) => a.observedStatus))) {
+    const target = agents.find((a) => a.observedStatus === status)!;
+    await page.goto(`/agents/${encodeURIComponent(target.agentInstanceId)}`);
+    const detail = (await (
+      await page.request.get(`${API_PATH}/agents/${encodeURIComponent(target.agentInstanceId)}`)
+    ).json()) as { agent: { observedStatus: string } };
+    await expect(page.locator('[data-agent-state]')).toContainText(
+      AGENT_LABEL[detail.agent.observedStatus] ?? detail.agent.observedStatus,
+    );
+  }
+});
