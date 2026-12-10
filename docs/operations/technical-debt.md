@@ -145,13 +145,13 @@
 
 
 ### TD-013 — 세션 목록이 호출마다 워크스페이스의 세션 Event 전체를 집계한다
-- Status / Priority: Open / Medium
+- Status / Priority: Open / Low (2026-12-10 측정 뒤 낮춤)
 - Description: `GET …/sessions`(HQ-302)는 호출마다 워크스페이스의 모든 세션 Event를 읽고 집계한 뒤 `LIMIT`을 적용한다. payload는 gap 범위 두 값만 꺼내도록 줄였다. 세션 필터 Event 페이지는 `(connection_id, external_session_id, sequence)` 인덱스만 있어 `store_sequence` 정렬을 따로 한다. HQ-302 Scope의 "세션 집계용 인덱스"는 측정 없이 추가하지 않았다.
-- Impact: 10만 건 규모에서 세션 목록·세션 필터 응답이 느려질 수 있다(측정 안 함).
-- Proposed Solution: HQ-308 성능 측정에서 판단한다. 후보: `(connection_id, external_session_id, store_sequence)` 인덱스, 세션 요약 Projection 테이블.
+- Impact: 측정(2026-12-10, HQ-312, 10만 건, 10회): 세션 목록 p50 297 ms / p95 678 ms. 세션 필터 Event 페이지(`before=head` p50 16 ms, `after=0` p50 3 ms), 세션·Agent Tool 호출(p50 6·4 ms), Agent 목록·상세(p50 11·7 ms)는 빠르다. 그래서 인덱스는 추가하지 않는다. Trace 화면은 세션 목록을 Event가 계속 와도 5 s에 한 번만 다시 읽는다.
+- Proposed Solution: 세션 목록이 느려지는 규모(로그 수십만 건 이상)가 되면 세션 요약 Projection 테이블(세션마다 첫·마지막 시각, Event 수, gap 범위)을 둔다. 측정 도구: `e2e/measure/query.measure.ts`.
 - Verification Method: 10만 건 seed에서 세션 목록·세션 필터 응답 시간 측정(NFR).
 - Related Tasks: HQ-302, HQ-308
-- Created / Updated: 2026-12-10
+- Created / Updated: 2026-12-10 / 2026-12-10 (HQ-312 측정)
 
 ### TD-014 — 가상 Timeline의 키보드 접근·스크롤 위치 한계
 - Status / Priority: Open / Low

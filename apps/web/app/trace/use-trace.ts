@@ -49,6 +49,8 @@ function useLoader<T>(
   key: string,
   read: () => Promise<T>,
   relevant: (event: EventView) => boolean,
+  /** Least time between re-reads while events keep coming. */
+  intervalMs = 1000,
 ): { value: T | null; error: string | null } {
   const { events: live } = useWorkspace();
   const [state, setState] = useState<{ value: T | null; error: string | null }>({
@@ -98,7 +100,7 @@ function useLoader<T>(
     inFlight.current = false;
     again.current = false;
     setState({ value: null, error: null });
-    const scheduled = throttle(load, 1000, browserStreamDeps());
+    const scheduled = throttle(load, intervalMs, browserStreamDeps());
     schedule.current = scheduled;
     load();
     return () => {
@@ -106,7 +108,7 @@ function useLoader<T>(
       scheduled.cancel();
       schedule.current = null;
     };
-  }, [key, load]);
+  }, [key, load, intervalMs]);
 
   // Every event that arrived since the last check, not only the newest (a reconnect can
   // deliver many at once).
@@ -136,6 +138,9 @@ export function useSessions() {
       };
     },
     () => true,
+    // The session list aggregates the whole log (~0.3–0.7 s at 100k events, TD-013): every
+    // 5 s at most while events keep coming is enough to show new and ended sessions.
+    5000,
   );
 }
 

@@ -112,3 +112,19 @@ MVP 기준 부하: 로컬 사용자 1명, 동시 Agent 수 개~10개, Agent당 �
 
 - 결론: 목표(2 s 이내)를 만족하고 변경 전보다 10배 이상 빠르다. 변경 전은 회차 편차가 컸다(전체 재전송 크기에 비례, 부하에 민감).
 - 한계: 한 기계 한 세션의 3회 측정이다. 첫 표시는 Timeline 기준이고 Read Model(Agent 목록) 응답 시간은 따로 재지 않았다.
+
+## 9. M3 Query API 응답 시간 (HQ-312, TD-013, 2026-12-10)
+- 방법: `pnpm build && pnpm exec playwright test -c playwright.measure.config.ts query`(`e2e/measure/query.measure.ts`). E2E DB에 10만 건(시뮬레이터 부하, 세션 약 6천 개)을 넣고 API를 직접 10회씩 호출. `caffeinate -is`.
+
+| 요청 | p50 (ms) | p95 (ms) |
+|---|---|---|
+| `GET /sessions?limit=50` | 297 | 678 |
+| `GET /events` 세션 필터, `before=head&limit=200` | 16 | 104 |
+| `GET /events` 세션 필터, `after=0&limit=500` | 3 | 7 |
+| `GET /events` Agent 필터, `before=head&limit=50` | 15 | 25 |
+| `GET /events` `before=head&limit=200` | 17 | 24 |
+| `GET /tool-calls` 세션 / Agent | 6 / 4 | 12 / 7 |
+| `GET /agents` / `GET /agents/:id` | 11 / 7 | 42 / 21 |
+
+- 결론: 세션 목록만 수백 ms(전체 집계, TD-013). 나머지는 인덱스 추가가 필요 없다.
+- 한계: 한 기계 1회 측정, 동시 수집 없이 잰 값이다.

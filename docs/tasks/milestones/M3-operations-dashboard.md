@@ -361,7 +361,7 @@
 - Verification: 위험도 1 기준
 
 ### HQ-310 — RES-004 3D 기술 조사와 OQ-6 ADR (Proposed)
-- Status: In Review (2026-12-10) · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
+- Status: Done (2026-12-10, PR #37; ADR-0008은 Proposed로 사용자 결정 대기) · Risk: 1 (조사·결정 제안) · Role: Researcher → Architect
 - Objective: M4 착수 전에 3D 기술 후보·목표 성능·대체 화면을 조사하고, MVP 3D 최소 범위(장식 vs 조작 인터페이스)를 ADR로 제안한다.
 - Background: RES-004, OQ-6, ui-ux §3·§7·§8, 명세서 Phase 4
 - Scope: 후보 비교(라이선스·번들 크기·접근성·Next.js 통합), 성능 목표(이벤트 폭주 시 렌더링이 수집을 방해하지 않음), ADR-0008(Proposed)
@@ -376,8 +376,24 @@
 - Risks: Accepted는 사용자 승인. M4 Task는 그 뒤에 나눈다
 - Execution Log:
   #### Run 2026-12-10-9
-  - agent_id: claude-code:main (Researcher → Architect) · status: In Review
+  - agent_id: claude-code:main (Researcher → Architect) · status: succeeded
   - result: [RES-004](../../research/RES-004-3d-office.md)(후보 5개: 버전·게시일·라이선스는 npm 레지스트리, 기능은 R3F 공식 문서), [ADR-0008](../../decisions/ADR-0008-mvp-3d-office-scope.md) Proposed(범위 A 관찰 전용, three + R3F, 사용자 결정 4개). 새 의존성 설치 없음
   - Unknown으로 남긴 것: 실제 번들 크기, WebGPURenderer 대체 동작(공식 매뉴얼 404), Babylon tree-shaking 효과
   - 독립 리뷰(조건부 승인) 반영: "수집을 막을 수 없다"를 추론으로 표기하고 수집 비방해 측정 목표 추가, 평균 프레임 대신 Long Task 기준, 애니메이션은 상태 전환에만(demand 렌더와 맞춤), ui-ux §3 화면 영역·상호작용 범위 표와 결정 5 추가, drei 의존 기능 구분, pixi.js 게시일 정정, "2주 미만"을 탈락 근거에서 뺌, RSK-013·OQ-6 갱신
+
+### HQ-312 — Query 응답 시간 측정과 세션 목록 부담 줄이기 (TD-013)
+- Status: In Review (2026-12-10) · Risk: 1 · Role: Worker → Reviewer
+- Objective: 10만 건 로그에서 M3 Query API의 응답 시간을 재고, 필요하면 인덱스나 화면 쪽 조정을 한다.
+- Background: TD-013(HQ-302 리뷰), HQ-308에서 하기로 했으나 첫 표시 측정만 했다
+- Scope: 측정 도구(`e2e/measure/query.measure.ts`, 시드 공용화 `e2e/measure/seed.ts`), 결과를 TD-013·RES-005에 기록, 결과에 따른 조정
+- Out of Scope: 세션 요약 Projection(필요해지면 새 Task)
+- Files Expected to Change: `e2e/measure/**`, `apps/web/app/trace/use-trace.ts`, `docs/operations/technical-debt.md`, `docs/research/RES-005-load-measurement.md`, 이 파일, backlog·current-status·changelog
+- Acceptance Criteria:
+  - [x] 10만 건에서 세션 목록·세션 필터 Event·Tool 호출·Agent 조회의 p50/p95가 기록된다
+  - [x] 결과에 따른 결정(인덱스 추가 여부)이 TD-013에 기록된다
+- Verification: 위험도 1 기준
+- Execution Log:
+  #### Run 2026-12-10-10
+  - agent_id: claude-code:main (Worker) · status: In Review
+  - result: 측정값은 TD-013과 RES-005 §9. 세션 목록만 p50 297 ms / p95 678 ms이고 나머지는 수 ms~수십 ms라 인덱스는 추가하지 않음. Trace 화면의 세션 목록 다시 읽기를 1 s → 5 s 간격으로 늘림(Event가 올 때마다 전체 집계를 반복하지 않게). TD-013은 Low로 낮추고 Open 유지
 
