@@ -19,6 +19,7 @@ import {
   withLive,
   withOlder,
   expand,
+  capped,
   type TimelineState,
 } from '../lib/timeline';
 import { browserStreamDeps, throttle, WorkspaceStream, type StreamState } from '../lib/stream';
@@ -40,6 +41,8 @@ export interface WorkspaceData {
   events: EventView[];
   /** There are older events than the oldest held (HQ-308). */
   hasOlder: boolean;
+  /** History is at its cap (MAX_KEEP) while older events exist (HQ-313). */
+  olderCapped: boolean;
   loadingOlder: boolean;
   loadOlder: () => void;
   stream: StreamState;
@@ -245,6 +248,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         loadError,
         events: timeline.events,
         hasOlder: olderCursor(timeline) !== null,
+        olderCapped: capped(timeline),
         loadingOlder,
         loadOlder,
         stream,

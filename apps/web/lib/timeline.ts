@@ -59,6 +59,8 @@ export function expand(state: TimelineState): TimelineState {
 export function olderCursor(state: TimelineState): string | null {
   const oldest = state.events.at(-1);
   if (oldest === undefined) return null;
+  // At the cap an older page would be trimmed right away: no more reading back (see `capped`).
+  if (state.events.length >= MAX_KEEP) return null;
   if (state.start !== null && (state.start === '' || state.start === oldest.storeSequence)) {
     return null;
   }
@@ -74,4 +76,14 @@ export function withOlder(state: TimelineState, page: EventView[], limit = RECEN
   const oldest = events.at(-1)?.storeSequence ?? '';
   const reached = page.length < limit && (page.length === 0 || page[0]!.storeSequence === oldest);
   return { events, keep, start: reached ? oldest : state.start };
+}
+
+/** The history is at MAX_KEEP and older events exist: say so instead of offering more. */
+export function capped(state: TimelineState): boolean {
+  const oldest = state.events.at(-1);
+  return (
+    state.events.length >= MAX_KEEP &&
+    oldest !== undefined &&
+    !(state.start !== null && (state.start === '' || state.start === oldest.storeSequence))
+  );
 }

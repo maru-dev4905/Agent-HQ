@@ -1,6 +1,14 @@
 import type { EventView } from '@agent-hq/contracts';
 import { describe, expect, it } from 'vitest';
-import { expand, fromRecentPage, MAX_KEEP, olderCursor, withLive, withOlder } from './timeline';
+import {
+  capped,
+  expand,
+  fromRecentPage,
+  MAX_KEEP,
+  olderCursor,
+  withLive,
+  withOlder,
+} from './timeline';
 
 const ev = (n: number) => ({ storeSequence: String(n), type: 't' }) as EventView;
 /** Events a..b ascending, as the API returns a page. */
@@ -81,9 +89,14 @@ describe('timeline paging (HQ-308)', () => {
       start: null,
     };
     expect(withLive(full, ev(MAX_KEEP * 2 + 1)).events).toHaveLength(MAX_KEEP);
+    // At the cap there is no reading back (it would be trimmed at once); the page says so.
+    expect(olderCursor(full)).toBeNull();
+    expect(capped(full)).toBe(true);
     // A short older page that is trimmed right away does not claim the start of the log.
     const trimmed = withOlder(full, [ev(1)]);
     expect(trimmed.events).toHaveLength(MAX_KEEP);
-    expect(olderCursor(trimmed)).not.toBeNull();
+    expect(trimmed.start).toBeNull();
+    // Below the cap with the start reached: nothing more, not capped.
+    expect(capped(fromRecentPage([ev(1)]))).toBe(false);
   });
 });

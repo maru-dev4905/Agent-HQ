@@ -347,6 +347,8 @@ button.link {
 /* Virtual timeline (HQ-308): fixed-height rows, two lines, scrolled inside a window. */
 .timeline-window {
   overflow-y: auto;
+  /* Scroll position is kept by the list itself (HQ-313); no second browser correction. */
+  overflow-anchor: none;
   border: 1px solid var(--line);
 }
 .timeline.virtual {

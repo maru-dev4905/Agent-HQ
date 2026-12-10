@@ -71,6 +71,7 @@ function VirtualList(props: { events: EventView[]; names: Map<string, string | n
     firstSeq.current = props.events[0]?.storeSequence;
     const el = windowRef.current;
     if (el === null || previous === undefined || el.scrollTop === 0) return;
+    if (props.events[0]?.storeSequence === previous) return; // nothing added on top
     const limit = Math.min(ANCHOR_SEARCH, props.events.length);
     for (let i = 1; i < limit; i += 1) {
       if (props.events[i]!.storeSequence === previous) {
