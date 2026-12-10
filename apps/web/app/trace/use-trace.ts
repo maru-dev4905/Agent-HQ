@@ -138,7 +138,7 @@ export function useSessions() {
       };
     },
     () => true,
-    // The session list aggregates the whole log (~0.3–0.7 s at 100k events, TD-013): every
+    // The session list aggregates the whole log (p50 ~0.27 s at 100k events, TD-013): every
     // 5 s at most while events keep coming is enough to show new and ended sessions.
     5000,
   );

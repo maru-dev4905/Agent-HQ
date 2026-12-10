@@ -114,17 +114,20 @@ MVP 기준 부하: 로컬 사용자 1명, 동시 Agent 수 개~10개, Agent당 �
 - 한계: 한 기계 한 세션의 3회 측정이다. 첫 표시는 Timeline 기준이고 Read Model(Agent 목록) 응답 시간은 따로 재지 않았다.
 
 ## 9. M3 Query API 응답 시간 (HQ-312, TD-013, 2026-12-10)
-- 방법: `pnpm build && pnpm exec playwright test -c playwright.measure.config.ts query`(`e2e/measure/query.measure.ts`). E2E DB에 10만 건(시뮬레이터 부하, 세션 약 6천 개)을 넣고 API를 직접 10회씩 호출. `caffeinate -is`.
+- 방법: `pnpm build && pnpm exec playwright test -c playwright.measure.config.ts query`(`e2e/measure/query.measure.ts`). E2E DB에 10만 건(시뮬레이터 부하)을 넣고 API를 직접 호출한다. 요청마다 워밍업 1회(`cold`로 따로 기록) 뒤 20회, p50·p95는 nearest-rank(20개 중 10·19번째). 모든 호출이 200인지 검사한다. `caffeinate -is`.
 
-| 요청 | p50 (ms) | p95 (ms) |
-|---|---|---|
-| `GET /sessions?limit=50` | 297 | 678 |
-| `GET /events` 세션 필터, `before=head&limit=200` | 16 | 104 |
-| `GET /events` 세션 필터, `after=0&limit=500` | 3 | 7 |
-| `GET /events` Agent 필터, `before=head&limit=50` | 15 | 25 |
-| `GET /events` `before=head&limit=200` | 17 | 24 |
-| `GET /tool-calls` 세션 / Agent | 6 / 4 | 12 / 7 |
-| `GET /agents` / `GET /agents/:id` | 11 / 7 | 42 / 21 |
+| 요청 | cold (ms) | p50 (ms) | p95 (ms) |
+|---|---|---|---|
+| `GET /sessions?limit=50` | 269 | 269 | 461 |
+| `GET /events` 세션 필터, `before=head&limit=200` | 75 | 10 | 35 |
+| `GET /events` 세션 필터, `after=0&limit=500` | 3 | 2 | 3 |
+| `GET /events` Agent 필터, `before=head&limit=50` | 13 | 12 | 22 |
+| `GET /events` `before=head&limit=200` | 40 | 15 | 25 |
+| `GET /tool-calls` 세션 / Agent | 3 / 3 | 1 / 1 | 2 / 6 |
+| `GET /agents` / `GET /agents/:id` | 27 / 15 | 8 / 4 | 25 / 19 |
 
-- 결론: 세션 목록만 수백 ms(전체 집계, TD-013). 나머지는 인덱스 추가가 필요 없다.
-- 한계: 한 기계 1회 측정, 동시 수집 없이 잰 값이다.
+- 결론: 세션 목록만 수백 ms(전체 집계, TD-013). 나머지는 작은 세션 기준으로 인덱스 추가가 필요 없다.
+- 한계:
+  - 한 기계 1회 측정이고, 동시 수집 없이 잰 값이다.
+  - 시뮬레이터 세션은 작다. 측정한 세션은 Event 15건이었다. 세션 필터 페이지에서 `store_sequence`를 따로 정렬하는 비용은 Event가 수천 건 이상인 긴 세션에서만 드러나는데, 그런 세션은 재지 않았다(실세션 HQ-311과 함께 볼 수 있음).
+  - 첫 측정(같은 날, 워밍업 없이 10회, p95 = 최댓값)에서는 세션 목록 p50 297 / p95 678 ms였다. p95 차이는 콜드 호출과 표본 수 때문으로 본다(추정).

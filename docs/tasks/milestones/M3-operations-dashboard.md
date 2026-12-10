@@ -395,5 +395,6 @@
 - Execution Log:
   #### Run 2026-12-10-10
   - agent_id: claude-code:main (Worker) · status: In Review
-  - result: 측정값은 TD-013과 RES-005 §9. 세션 목록만 p50 297 ms / p95 678 ms이고 나머지는 수 ms~수십 ms라 인덱스는 추가하지 않음. Trace 화면의 세션 목록 다시 읽기를 1 s → 5 s 간격으로 늘림(Event가 올 때마다 전체 집계를 반복하지 않게). TD-013은 Low로 낮추고 Open 유지
+  - result: 측정값은 TD-013과 RES-005 §9. 세션 목록만 p50 269 ms / p95 461 ms이고 나머지는 수 ms~수십 ms라 인덱스는 추가하지 않음. Trace 화면의 세션 목록 다시 읽기를 1 s → 5 s 간격으로 늘림(Event가 올 때마다 전체 집계를 반복하지 않게). TD-013은 Low로 낮추고 Open 유지
+  - 독립 리뷰(조건부 승인) 반영: 워밍업 분리·20회·nearest-rank p95·모든 호출 200 검사·main Agent 있는 세션만 선택 뒤 다시 측정, 긴 세션은 재지 않았다는 한계와 추론 표기
 
