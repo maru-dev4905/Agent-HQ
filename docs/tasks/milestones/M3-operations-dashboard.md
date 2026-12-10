@@ -2,7 +2,7 @@
 
 > 목표: 실제 Event를 이해할 수 있는 UI로 표현한다. Dashboard v0(HQ-109)을 Overview·Agent 상세·Tool 활동·Trace·원본 Event로 넓힌다.
 > 종료 조건 (명세서 Phase 3): (1) Event 발생 후 UI 상태 반영 (2) Agent 상태와 원본 Event 추적 가능 (3) 연결 끊김 표현 (4) 이벤트 누락 구간 표현 (5) Dashboard와 API 상태 일치
-> 상태: In Progress (2026-12-09 계획 작성, HQ-300)
+> 상태: In Progress (2026-12-09 계획 작성, HQ-300). 2026-12-10: HQ-301~310·312 Done. 남은 것: HQ-311(실세션, 사용자 결정), ADR-0008 결정(M4 전제)
 > 입력: [ui-ux](../../foundation/ui-ux.md) §4·§7·§8, [architecture](../../foundation/architecture.md) N6·N7·N7a, [domain-model](../../foundation/domain-model.md) N4·N5, TD-010(Timeline 전체 replay), TD-012(SIGKILL 세션), M2 결과([RES-002 §9](../../research/RES-002-claude-code-signals.md))
 > 각 Task의 Verification은 [quality-gates §3](../../engineering/quality-gates.md#3-위험도별-필수-gate)을 따른다. 리뷰는 로컬 독립 리뷰이며, CodeRabbit은 쓰지 않는다(2026-12-09).
 > 승인 공통: migration 적용·Docker·새 의존성은 CLAUDE.md §6 대상이다. 2026-12-09부터는 사용자 자율 진행 승인 범위 안에서 진행하고 Task 기록에 남긴다.
@@ -382,7 +382,7 @@
   - 독립 리뷰(조건부 승인) 반영: "수집을 막을 수 없다"를 추론으로 표기하고 수집 비방해 측정 목표 추가, 평균 프레임 대신 Long Task 기준, 애니메이션은 상태 전환에만(demand 렌더와 맞춤), ui-ux §3 화면 영역·상호작용 범위 표와 결정 5 추가, drei 의존 기능 구분, pixi.js 게시일 정정, "2주 미만"을 탈락 근거에서 뺌, RSK-013·OQ-6 갱신
 
 ### HQ-312 — Query 응답 시간 측정과 세션 목록 부담 줄이기 (TD-013)
-- Status: In Review (2026-12-10) · Risk: 1 · Role: Worker → Reviewer
+- Status: Done (2026-12-10, PR #38) · Risk: 1 · Role: Worker → Reviewer
 - Objective: 10만 건 로그에서 M3 Query API의 응답 시간을 재고, 필요하면 인덱스나 화면 쪽 조정을 한다.
 - Background: TD-013(HQ-302 리뷰), HQ-308에서 하기로 했으나 첫 표시 측정만 했다
 - Scope: 측정 도구(`e2e/measure/query.measure.ts`, 시드 공용화 `e2e/measure/seed.ts`), 결과를 TD-013·RES-005에 기록, 결과에 따른 조정
@@ -394,7 +394,7 @@
 - Verification: 위험도 1 기준
 - Execution Log:
   #### Run 2026-12-10-10
-  - agent_id: claude-code:main (Worker) · status: In Review
+  - agent_id: claude-code:main (Worker) · status: succeeded
   - result: 측정값은 TD-013과 RES-005 §9. 세션 목록만 p50 269 ms / p95 461 ms이고 나머지는 수 ms~수십 ms라 인덱스는 추가하지 않음. Trace 화면의 세션 목록 다시 읽기를 1 s → 5 s 간격으로 늘림(Event가 올 때마다 전체 집계를 반복하지 않게). TD-013은 Low로 낮추고 Open 유지
   - 독립 리뷰(조건부 승인) 반영: 워밍업 분리·20회·nearest-rank p95·모든 호출 200 검사·main Agent 있는 세션만 선택 뒤 다시 측정, 긴 세션은 재지 않았다는 한계와 추론 표기
 
